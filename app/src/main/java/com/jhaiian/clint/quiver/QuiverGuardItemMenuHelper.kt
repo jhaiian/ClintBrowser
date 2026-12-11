@@ -1,15 +1,13 @@
 package com.jhaiian.clint.quiver
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
-import android.os.Build
 import android.widget.Toast
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
+import com.jhaiian.clint.util.copyToClipboard
 
 private fun QuiverGuardActivity.selectedFilterLists(): List<FilterList> =
-    uiState.filterLists.filter { it.id in uiState.selectedIds }
+    uiState.filterLists.filter { it.id in uiState.selectedKeys }
 
 internal fun QuiverGuardActivity.confirmCheckUpdateForItem(filterList: FilterList) {
     if (uiState.isUpdateRunning || uiState.isCompileRunning || isDownloadInProgress(filterList.id)) {
@@ -82,19 +80,11 @@ internal fun QuiverGuardActivity.confirmRemoveFilterListItem(filterList: FilterL
 }
 
 internal fun QuiverGuardActivity.copyFilterListName(filterList: FilterList) {
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.filter_list_name_clip_label), filterList.name))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_item_name_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.filter_list_name_clip_label), filterList.name, getString(R.string.filter_list_item_name_copied))
 }
 
 internal fun QuiverGuardActivity.copyFilterListDownloadLink(filterList: FilterList) {
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.filter_list_link_clip_label), filterList.downloadUrl))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_item_link_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.filter_list_link_clip_label), filterList.downloadUrl, getString(R.string.filter_list_item_link_copied))
 }
 
 internal fun QuiverGuardActivity.shareFilterListDownloadLink(filterList: FilterList) {
@@ -162,22 +152,14 @@ internal fun QuiverGuardActivity.confirmForceUpdateForSelection() {
 internal fun QuiverGuardActivity.copySelectedFilterListNames() {
     val selection = selectedFilterLists()
     if (selection.isEmpty()) return
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.filter_list_name_clip_label), selection.joinToString("\n") { it.name }))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_selection_names_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.filter_list_name_clip_label), selection.joinToString("\n") { it.name }, getString(R.string.filter_list_selection_names_copied))
 }
 
 internal fun QuiverGuardActivity.copySelectedFilterListDownloadLinks() {
     val selection = selectedFilterLists()
     if (selection.isEmpty()) return
-    val clipboard = getSystemService(ClipboardManager::class.java)
     val combined = selection.filterNot { it.isLocal }.joinToString("\n") { it.downloadUrl }
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.filter_list_link_clip_label), combined))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_selection_links_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.filter_list_link_clip_label), combined, getString(R.string.filter_list_selection_links_copied))
 }
 
 internal fun QuiverGuardActivity.shareSelectedFilterListDownloadLinks() {

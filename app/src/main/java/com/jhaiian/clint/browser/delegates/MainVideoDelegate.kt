@@ -1,12 +1,13 @@
 package com.jhaiian.clint.browser.delegates
 
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
-import androidx.webkit.WebViewCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
@@ -18,6 +19,7 @@ import com.jhaiian.clint.browser.video.VideoFit
 import com.jhaiian.clint.browser.video.VideoPipAction
 import com.jhaiian.clint.browser.video.VideoPlayerController
 import com.jhaiian.clint.browser.video.VideoPlayerSettings
+import com.jhaiian.clint.browser.video.VideoSubtitleCues
 import com.jhaiian.clint.browser.video.VideoTrackOption
 import com.jhaiian.clint.browser.video.canEnterVideoPip
 import com.jhaiian.clint.browser.video.registerVideoPipReceiver
@@ -29,17 +31,29 @@ import com.jhaiian.clint.browser.webview.loadJsAsset
 import com.jhaiian.clint.mediacapture.DetectedMedia
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.mediacapture.MediaKind
+import com.jhaiian.clint.mediacapture.MediaLanguageGuess
+import com.jhaiian.clint.mediacapture.SubtitleFileProbe
 import com.jhaiian.clint.mediacapture.VideoPreviewActivity
 import com.jhaiian.clint.mediacapture.audioTrackName
 import com.jhaiian.clint.mediacapture.compatibleAudioTracks
 import com.jhaiian.clint.mediacapture.trackLanguageName
 import com.jhaiian.clint.tabs.BrowserTab
+import com.jhaiian.clint.util.ignoreErrors
 import org.json.JSONArray
 import org.json.JSONObject
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.core.view.WindowCompat
+import com.jhaiian.clint.browser.webview.PageScriptGuard
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val CANDIDATE_ID = Regex("[a-z0-9-]{1,48}")
 private const val CAPTURE_PREFIX = "cap:"
 private const val SUBTITLE_PREFIX = "sub:"
+private const val CAPTURE_SUBTITLE_PREFIX = "capsub:"
 
 internal fun MainActivity.addVideoTakeoverScript(tab: BrowserTab) {
     removeVideoTakeoverScript(tab)
@@ -47,7 +61,7 @@ internal fun MainActivity.addVideoTakeoverScript(tab: BrowserTab) {
     if (!VideoPlayerSettings.isEnabled(this)) return
     val code = loadJsAsset("video_takeover.js")
         .replace("var TAKE_SITE = true;", "var TAKE_SITE = ${VideoPlayerSettings.isSiteFullscreen(this)};")
-    videoTakeoverScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, code, setOf("*"))
+    videoTakeoverScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, code, setOf("*"))
 }
 
 internal fun MainActivity.removeVideoTakeoverScript(tab: BrowserTab) {
@@ -113,8 +127,9 @@ internal fun MainActivity.onVideoState(webView: WebView, json: String?) {
     video.videoWidth = o.optInt("w")
     video.videoHeight = o.optInt("h")
     video.active = true
-    video.subtitles = pageSubtitleOptions(o.optJSONArray("tt"))
+    video.subtitles = subtitleOptions(o.optJSONArray("tt"), o.optString("cs"))
     updateCaptureTrackOptions()
+    autoPickCaptureSubtitle()
     if (video.paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     if (!wasActive) {
@@ -134,7 +149,7 @@ internal fun MainActivity.onVideoState(webView: WebView, json: String?) {
             enterVideoPip()
         }
     } else if (video.inPip && wasPaused != video.paused) {
-        runCatching { setPictureInPictureParams(videoPipParams(video)) }
+        ignoreErrors { setPictureInPictureParams(videoPipParams(video)) }
     }
 }
 
@@ -147,7 +162,7 @@ internal fun MainActivity.onVideoDetached(webView: WebView) {
 
 internal fun MainActivity.onPageFullscreenHidden() {
     val video = uiState.video
-    val pipActive = video.inPip || android.os.SystemClock.elapsedRealtime() - video.pipRequestedAt < 3000
+    val pipActive = video.inPip || SystemClock.elapsedRealtime() - video.pipRequestedAt < 3000
     if (fullscreenView != null && video.active && pipActive) {
         fullscreenCallback = null
         fullscreenView?.let { fullscreenContainerView.removeView(it) }
@@ -190,7 +205,7 @@ internal fun MainActivity.videoCommand(name: String, arg: String = "0") {
 
 internal fun MainActivity.setVideoPaused(paused: Boolean) {
     uiState.video.paused = paused
-    if (uiState.video.inPip) runCatching { setPictureInPictureParams(videoPipParams(uiState.video)) }
+    if (uiState.video.inPip) ignoreErrors { setPictureInPictureParams(videoPipParams(uiState.video)) }
     videoCommand(if (paused) "pause" else "play")
 }
 
@@ -238,7 +253,7 @@ internal fun MainActivity.enterVideoTakeover(pip: Boolean) {
     fullscreenWebView = webView
     uiState.isFullscreen = true
     updateMainContentInsets()
-    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (!pip) {
@@ -256,9 +271,9 @@ internal fun MainActivity.enterVideoTakeover(pip: Boolean) {
 
 internal fun MainActivity.enterVideoPip() {
     if (!canEnterVideoPip()) return
-    uiState.video.pipRequestedAt = android.os.SystemClock.elapsedRealtime()
+    uiState.video.pipRequestedAt = SystemClock.elapsedRealtime()
     uiState.video.resumeAfterPip = uiState.video.active && !uiState.video.paused
-    runCatching { enterPictureInPictureMode(videoPipParams(uiState.video)) }
+    ignoreErrors { enterPictureInPictureMode(videoPipParams(uiState.video)) }
 }
 
 internal fun MainActivity.onVideoPipModeChanged(inPip: Boolean) {
@@ -272,7 +287,7 @@ internal fun MainActivity.onVideoPipModeChanged(inPip: Boolean) {
                     VideoPipAction.REWIND -> skipVideo(-VideoPlayerSettings.skipSeconds(this))
                     VideoPipAction.FORWARD -> skipVideo(VideoPlayerSettings.skipSeconds(this))
                 }
-                runCatching { setPictureInPictureParams(videoPipParams(uiState.video)) }
+                ignoreErrors { setPictureInPictureParams(videoPipParams(uiState.video)) }
             }
         }
         return
@@ -291,7 +306,7 @@ internal fun MainActivity.scheduleVideoPipDismissCheck() {
 }
 
 internal fun MainActivity.releaseVideoPipReceiver() {
-    videoPipReceiver?.let { runCatching { unregisterReceiver(it) } }
+    videoPipReceiver?.let { ignoreErrors { unregisterReceiver(it) } }
     videoPipReceiver = null
 }
 
@@ -327,23 +342,117 @@ internal fun MainActivity.videoPlayerController(): VideoPlayerController = objec
         val video = captureVideoGroup().firstOrNull() ?: return
         handOffToNativePlayer(video.id, id.removePrefix(CAPTURE_PREFIX), autoQuality = true)
     }
-    override fun selectSubtitle(id: String) {
-        val index = if (id == VIDEO_TRACK_OFF) -1 else id.removePrefix(SUBTITLE_PREFIX).toIntOrNull() ?: return
-        uiState.video.subtitles = uiState.video.subtitles.map { it.copy(selected = it.id == id) }
-        videoCommand("sub", index.toString())
-    }
+    override fun selectSubtitle(id: String) = selectVideoSubtitle(id, announceFailure = true)
 }
 
-private fun MainActivity.pageSubtitleOptions(list: JSONArray?): List<VideoTrackOption> {
-    if (list == null || list.length() == 0) return emptyList()
-    val items = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-    val off = VideoTrackOption(VIDEO_TRACK_OFF, getString(R.string.video_player_off), items.none { it.optBoolean("on") })
-    return listOf(off) + items.mapIndexed { n, item ->
+private val THUMBNAIL_TRACK = Regex("thumb|sprite|storyboard", RegexOption.IGNORE_CASE)
+
+private fun MainActivity.subtitleOptions(list: JSONArray?, captureShowing: String): List<VideoTrackOption> {
+    val video = uiState.video
+    val page = list?.let { items -> (0 until items.length()).mapNotNull { items.optJSONObject(it) } }.orEmpty()
+    val pageSources = page.mapNotNull { item -> item.optString("s").takeIf { it.isNotBlank() } }.toSet()
+    val captures = captureSubtitles().filter { it.url !in pageSources }
+    if (page.isEmpty() && captures.isEmpty()) return emptyList()
+    val external = video.subtitleLoadingId ?: captureShowing.takeIf { it.isNotEmpty() }
+    val pageOptions = page.mapIndexed { n, item ->
         VideoTrackOption(
             SUBTITLE_PREFIX + item.optInt("i"),
             trackLanguageName(item.optString("l"), item.optString("g")) ?: getString(R.string.video_player_track, n + 1),
-            item.optBoolean("on")
+            external == null && item.optBoolean("on")
         )
+    }
+    val names = captures.map { captureSubtitleName(it) }
+    val repeated = names.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    val captureOptions = captures.mapIndexed { n, media ->
+        val id = CAPTURE_SUBTITLE_PREFIX + media.id
+        val name = names[n]
+        val file = subtitleFileName(media)
+        val label = when {
+            name == null -> file ?: getString(R.string.video_player_track, page.size + n + 1)
+            name in repeated && file != null && file != name -> getString(R.string.video_player_subtitle_source, name, file)
+            else -> name
+        }
+        VideoTrackOption(id, label, id == external)
+    }
+    val off = VideoTrackOption(
+        VIDEO_TRACK_OFF,
+        getString(R.string.video_player_off),
+        pageOptions.none { it.selected } && captureOptions.none { it.selected }
+    )
+    return listOf(off) + pageOptions + captureOptions
+}
+
+private fun subtitleFileName(media: DetectedMedia): String? =
+    runCatching { Uri.parse(media.url).lastPathSegment }.getOrNull()?.takeIf { it.isNotBlank() }
+
+private fun captureSubtitleLanguage(media: DetectedMedia): String? =
+    media.language?.takeIf { it.isNotBlank() } ?: MediaLanguageGuess.fromUrl(media.url)
+
+private fun captureSubtitleName(media: DetectedMedia): String? =
+    trackLanguageName(media.label, captureSubtitleLanguage(media))
+
+private fun MainActivity.captureSubtitles(): List<DetectedMedia> {
+    val tabId = tabManager.activeTab?.id ?: return emptyList()
+    val video = uiState.video
+    val pageSeconds = video.durationMs / 1000.0
+    return MediaCaptureStore.observe(tabId).value.filter { media ->
+        val seconds = media.durationSeconds
+        media.kind == MediaKind.SUBTITLE && media.id !in video.rejectedSubtitleIds &&
+            !THUMBNAIL_TRACK.containsMatchIn(media.label.orEmpty() + " " + subtitleFileName(media).orEmpty()) &&
+            (seconds == null || seconds <= 0.0 || pageSeconds <= 0.0 || seconds <= pageSeconds + 60.0)
+    }.distinctBy { it.url }
+}
+
+private fun MainActivity.autoPickCaptureSubtitle() {
+    val video = uiState.video
+    if (video.subtitleAutoPicked || video.subtitles.isEmpty()) return
+    video.subtitleAutoPicked = true
+    if (video.subtitles.any { (it.selected && it.id != VIDEO_TRACK_OFF) || it.id.startsWith(SUBTITLE_PREFIX) }) return
+    val captures = captureSubtitles()
+    val language = Locale.getDefault().language
+    val pick = captures.firstOrNull { it.isDefaultTrack }
+        ?: captures.firstOrNull { captureSubtitleLanguage(it)?.let { tag -> Locale.forLanguageTag(tag).language == language } == true }
+        ?: captures.firstOrNull()
+        ?: return
+    selectVideoSubtitle(CAPTURE_SUBTITLE_PREFIX + pick.id, announceFailure = false)
+}
+
+private fun MainActivity.selectVideoSubtitle(id: String, announceFailure: Boolean) {
+    val video = uiState.video
+    video.subtitleJob?.cancel()
+    video.subtitleJob = null
+    video.subtitleLoadingId = null
+    if (id.startsWith(CAPTURE_SUBTITLE_PREFIX)) {
+        loadCaptureSubtitle(id, announceFailure)
+        return
+    }
+    val index = if (id == VIDEO_TRACK_OFF) -1 else id.removePrefix(SUBTITLE_PREFIX).toIntOrNull() ?: return
+    video.subtitles = video.subtitles.map { it.copy(selected = it.id == id) }
+    videoCommand("sub", index.toString())
+}
+
+private fun MainActivity.loadCaptureSubtitle(optionId: String, announceFailure: Boolean) {
+    val video = uiState.video
+    val tabId = tabManager.activeTab?.id ?: return
+    val media = MediaCaptureStore.observe(tabId).value.firstOrNull { CAPTURE_SUBTITLE_PREFIX + it.id == optionId } ?: return
+    video.subtitleLoadingId = optionId
+    video.subtitles = video.subtitles.map { it.copy(selected = it.id == optionId) }
+    video.subtitleJob = lifecycleScope.launch {
+        val cues = withContext(Dispatchers.IO) {
+            SubtitleFileProbe.fetchText(media)?.let { VideoSubtitleCues.parse(it) }
+        }.orEmpty()
+        if (video.subtitleLoadingId != optionId) return@launch
+        video.subtitleLoadingId = null
+        video.subtitleJob = null
+        if (cues.isEmpty() || VideoSubtitleCues.isThumbnailTrack(cues)) {
+            video.rejectedSubtitleIds += media.id
+            video.subtitles = video.subtitles.filter { it.id != optionId }.map { it.copy(selected = it.id == VIDEO_TRACK_OFF) }
+            if (announceFailure) Toast.makeText(this@loadCaptureSubtitle, R.string.video_player_subtitle_failed, Toast.LENGTH_SHORT).show()
+            else video.subtitleAutoPicked = false
+            return@launch
+        }
+        val payload = JSONObject().put("id", optionId).put("c", VideoSubtitleCues.toJson(cues))
+        videoCommand("subcues", payload.toString())
     }
 }
 

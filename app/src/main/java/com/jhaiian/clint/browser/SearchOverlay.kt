@@ -1,6 +1,6 @@
 package com.jhaiian.clint.browser
 
-import androidx.compose.foundation.BorderStroke
+import com.jhaiian.clint.ui.ClintDropdownMenu
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,7 +87,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
-import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.rememberClintFavicon
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.flow.drop
@@ -128,6 +126,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sign
+import android.net.Uri
+import androidx.compose.ui.graphics.Shape
+import com.jhaiian.clint.privacy.IncognitoKeyboardScope
 
 private val SuggestionContentMaxWidth = 720.dp
 private val SuggestionCardShape = RoundedCornerShape(18.dp)
@@ -139,7 +140,7 @@ private data class SuggestionSection(val type: SuggestionType?, val items: List<
 
 @Composable
 internal fun SearchOverlay(
-    fieldShape: androidx.compose.ui.graphics.Shape,
+    fieldShape: Shape,
     initialText: String,
     isBottom: Boolean,
     hint: String,
@@ -276,12 +277,9 @@ internal fun SearchOverlay(
                                 modifier = Modifier.padding(start = 2.dp).size(18.dp)
                             )
                         }
-                        DropdownMenu(
+                        ClintDropdownMenu(
                             expanded = engineMenuOpen,
-                            onDismissRequest = { engineMenuOpen = false },
-                            shape = PopupShape,
-                            containerColor = colors.popupBackground,
-                            border = BorderStroke(1.dp, colors.popupStroke)
+                            onDismissRequest = { engineMenuOpen = false }
                         ) {
                             Text(
                                 text = stringResource(R.string.suggestion_this_time_search_in),
@@ -317,7 +315,7 @@ internal fun SearchOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    com.jhaiian.clint.privacy.IncognitoKeyboardScope(enabled = incognitoKeyboard) {
+                    IncognitoKeyboardScope(enabled = incognitoKeyboard) {
                         BasicTextField(
                             state = fieldState,
                             inputTransformation = withoutAutoSpaceAfterPeriod,
@@ -776,12 +774,9 @@ private fun SuggestionRow(
             }
         }
 
-        DropdownMenu(
+        ClintDropdownMenu(
             expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            shape = PopupShape,
-            containerColor = colors.popupBackground,
-            border = BorderStroke(1.dp, colors.popupStroke)
+            onDismissRequest = { menuOpen = false }
         ) {
             if (canFill) {
                 ListMenuItem(Icons.Filled.Edit, fillLabel, checked = false) {
@@ -803,7 +798,7 @@ private fun readableUrl(url: String): String =
     url.removePrefix("https://").removePrefix("http://").removePrefix("www.").removeSuffix("/")
 
 private fun domainOf(url: String): String =
-    runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+    runCatching { Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
 
 @Composable
 private fun highlightMatch(text: String, query: String, boldUntyped: Boolean): AnnotatedString {

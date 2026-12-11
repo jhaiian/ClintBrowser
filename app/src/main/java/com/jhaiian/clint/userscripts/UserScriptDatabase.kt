@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.Cursor
 
 class UserScriptDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
@@ -36,15 +37,16 @@ class UserScriptDatabase(context: Context) :
         }
     }
 
-    private fun fromCursor(cursor: android.database.Cursor): UserScript {
+    private fun fromCursor(cursor: Cursor): UserScript {
         val sourceUrlIndex = cursor.getColumnIndexOrThrow("sourceUrl")
         val etagIndex = cursor.getColumnIndex("etag")
         val lastModifiedIndex = cursor.getColumnIndex("lastModified")
         val updatedAtIndex = cursor.getColumnIndex("updatedAt")
+        val id = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
         return UserScript(
-            id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
-            code = cursor.getString(cursor.getColumnIndexOrThrow("code")),
-            requiresCache = cursor.getString(cursor.getColumnIndexOrThrow("requiresCache")),
+            id = id,
+            code = readText(id, "code"),
+            requiresCache = readText(id, "requiresCache"),
             enabled = cursor.getInt(cursor.getColumnIndexOrThrow("enabled")) != 0,
             createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("createdAt")),
             sourceUrl = if (cursor.isNull(sourceUrlIndex)) null else cursor.getString(sourceUrlIndex),
@@ -54,16 +56,32 @@ class UserScriptDatabase(context: Context) :
         )
     }
 
+    private fun readText(id: Long, column: String): String {
+        val idArg = arrayOf(id.toString())
+        val length = readableDatabase.rawQuery("SELECT length($column) FROM $TABLE WHERE id = ?", idArg).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+        val builder = StringBuilder(length)
+        var start = 1
+        while (start <= length) {
+            readableDatabase.rawQuery("SELECT substr($column, $start, $CHUNK_CHARS) FROM $TABLE WHERE id = ?", idArg).use {
+                if (it.moveToFirst()) builder.append(it.getString(0))
+            }
+            start += CHUNK_CHARS
+        }
+        return builder.toString()
+    }
+
     fun getAll(): List<UserScript> {
         val result = mutableListOf<UserScript>()
-        readableDatabase.rawQuery("SELECT * FROM $TABLE ORDER BY createdAt DESC", null).use { cursor ->
+        readableDatabase.rawQuery("SELECT $META_COLUMNS FROM $TABLE ORDER BY createdAt DESC", null).use { cursor ->
             while (cursor.moveToNext()) result.add(fromCursor(cursor))
         }
         return result
     }
 
     fun getById(id: Long): UserScript? {
-        readableDatabase.rawQuery("SELECT * FROM $TABLE WHERE id = ?", arrayOf(id.toString())).use { cursor ->
+        readableDatabase.rawQuery("SELECT $META_COLUMNS FROM $TABLE WHERE id = ?", arrayOf(id.toString())).use { cursor ->
             if (cursor.moveToFirst()) return fromCursor(cursor)
         }
         return null
@@ -105,10 +123,6 @@ class UserScriptDatabase(context: Context) :
         writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
     }
 
-    fun remove(id: Long) {
-        writableDatabase.delete(TABLE, "id = ?", arrayOf(id.toString()))
-    }
-
     fun removeAll(ids: Set<Long>) {
         if (ids.isEmpty()) return
         val placeholders = ids.joinToString(",") { "?" }
@@ -119,5 +133,7 @@ class UserScriptDatabase(context: Context) :
         const val DB_NAME = "user_scripts.db"
         private const val DB_VERSION = 3
         private const val TABLE = "user_scripts"
+        private const val CHUNK_CHARS = 200_000
+        private const val META_COLUMNS = "id, enabled, createdAt, sourceUrl, etag, lastModified, updatedAt"
     }
 }

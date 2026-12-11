@@ -22,8 +22,6 @@ class PrivacySettingsUiState(
     initialScreenshotBlocking: Boolean,
     initialIncognitoKeyboard: Boolean,
     initialClipboardClearSeconds: Int,
-    val hideStatusBar: Boolean,
-    val hideSystemNavigation: Boolean,
     initialAutofillEnabled: Boolean,
     initialAutofillServiceActive: Boolean,
     val autofillSupported: Boolean

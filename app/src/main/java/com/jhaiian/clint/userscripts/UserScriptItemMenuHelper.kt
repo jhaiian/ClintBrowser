@@ -1,15 +1,13 @@
 package com.jhaiian.clint.userscripts
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
-import android.os.Build
 import android.widget.Toast
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
+import com.jhaiian.clint.util.copyToClipboard
 
 private fun UserScriptsActivity.selectedUserScripts(): List<UserScript> =
-    uiState.scripts.filter { it.id in uiState.selectedIds }
+    uiState.scripts.filter { it.id in uiState.selectedKeys }
 
 private fun UserScriptsActivity.scriptDisplayName(script: UserScript): String =
     UserScriptMetadataParser.parse(script.code, "Untitled Script").name
@@ -75,8 +73,7 @@ internal fun UserScriptsActivity.confirmRemoveUserScriptItem(script: UserScript)
         negativeLabel = getString(R.string.action_cancel),
         positiveLabel = getString(R.string.history_delete_selected),
         onPositive = {
-            db.removeAll(setOf(script.id))
-            UserScriptState.bumpDataVersion(this)
+            store.remove(setOf(script.id))
             reload()
         }
     )
@@ -84,20 +81,12 @@ internal fun UserScriptsActivity.confirmRemoveUserScriptItem(script: UserScript)
 
 internal fun UserScriptsActivity.copyUserScriptName(script: UserScript) {
     val name = scriptDisplayName(script)
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.user_scripts_name_clip_label), name))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_item_name_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.user_scripts_name_clip_label), name, getString(R.string.filter_list_item_name_copied))
 }
 
 internal fun UserScriptsActivity.copyUserScriptSourceLink(script: UserScript) {
     val link = script.sourceUrl ?: return
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.user_scripts_link_clip_label), link))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_item_link_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.user_scripts_link_clip_label), link, getString(R.string.filter_list_item_link_copied))
 }
 
 internal fun UserScriptsActivity.shareUserScriptSourceLink(script: UserScript) {
@@ -166,22 +155,14 @@ internal fun UserScriptsActivity.confirmForceUpdateForSelection() {
 internal fun UserScriptsActivity.copySelectedUserScriptNames() {
     val selection = selectedUserScripts()
     if (selection.isEmpty()) return
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.user_scripts_name_clip_label), selection.joinToString("\n") { scriptDisplayName(it) }))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_selection_names_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.user_scripts_name_clip_label), selection.joinToString("\n") { scriptDisplayName(it) }, getString(R.string.filter_list_selection_names_copied))
 }
 
 internal fun UserScriptsActivity.copySelectedUserScriptSourceLinks() {
     val selection = selectedUserScripts()
     if (selection.isEmpty()) return
-    val clipboard = getSystemService(ClipboardManager::class.java)
     val combined = selection.mapNotNull { it.sourceUrl?.takeIf { url -> url.isNotBlank() } }.joinToString("\n")
-    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.user_scripts_link_clip_label), combined))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, getString(R.string.filter_list_selection_links_copied), Toast.LENGTH_SHORT).show()
-    }
+    copyToClipboard(getString(R.string.user_scripts_link_clip_label), combined, getString(R.string.filter_list_selection_links_copied))
 }
 
 internal fun UserScriptsActivity.shareSelectedUserScriptSourceLinks() {

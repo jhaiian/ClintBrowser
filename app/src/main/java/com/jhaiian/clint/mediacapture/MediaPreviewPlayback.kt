@@ -1,4 +1,4 @@
-@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+@file:OptIn(markerClass = [UnstableApi::class])
 
 package com.jhaiian.clint.mediacapture
 
@@ -15,6 +15,9 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.mediacapture.download.StreamRequestHeaders
 import java.util.Locale
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import com.jhaiian.clint.browser.webview.GenericUserAgent
 
 internal fun resolveMediaPreviewMimeType(media: DetectedMedia): String? = when (media.format.uppercase(Locale.ROOT)) {
     "HLS" -> MimeTypes.APPLICATION_M3U8
@@ -49,7 +52,7 @@ internal fun resolveMediaPreviewUserAgent(media: DetectedMedia, fallback: String
         ?: fallback
 
 internal fun createMediaPreviewDataSourceFactory(context: Context, media: DetectedMedia): OkHttpDataSource.Factory {
-    val fallbackUserAgent = runCatching { com.jhaiian.clint.browser.webview.GenericUserAgent.resolve(context) }.getOrNull().orEmpty()
+    val fallbackUserAgent = runCatching { GenericUserAgent.resolve(context) }.getOrNull().orEmpty()
     val userAgent = resolveMediaPreviewUserAgent(media, fallbackUserAgent)
     val headers = StreamRequestHeaders
         .buildMap(media.url, media.pageUrl, "", "", media.requestHeaders)

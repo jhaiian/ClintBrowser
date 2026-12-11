@@ -19,6 +19,7 @@ import com.jhaiian.clint.shortcuts.ShortcutTabDatabase
 import com.jhaiian.clint.tabs.TabDatabase
 import com.jhaiian.clint.tabs.TabThumbnailCache
 import com.jhaiian.clint.userscripts.UserScriptDatabase
+import com.jhaiian.clint.userscripts.UserScriptStore
 import java.io.File
 
 enum class BackupEntryType { DATABASE, PREFS, DIRECTORY }
@@ -36,7 +37,7 @@ object BackupTargets {
     const val LEGACY_DOWNLOAD_PREFS_NAME = "clint_downloads_prefs"
     const val LEGACY_BOOKMARK_PREFS_NAME = "clint_bookmarks"
     const val UPDATE_PREFS_NAME = "update_prefs"
-    const val USER_SCRIPT_GM_PREFS_NAME = "user_script_gm_values"
+    const val USER_SCRIPT_GM_PREFS_NAME = UserScriptStore.GM_VALUES_PREFS
     const val PROFILE_COOKIES_ID_PREFIX = "cookies_profile:"
     const val PROFILE_COOKIES_ZIP_PREFIX = "profiles/cookies/"
     private val SAFE_PROFILE_DIR = Regex("[A-Za-z0-9_.\\- ]{1,64}")

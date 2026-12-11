@@ -1,13 +1,7 @@
 package com.jhaiian.clint.settings.find
 
+import com.jhaiian.clint.settings.common.SettingsGroup
 import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LinearScale
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,8 +20,6 @@ import com.jhaiian.clint.settings.SettingsActivity
 import com.jhaiian.clint.settings.common.RowDivider
 import com.jhaiian.clint.settings.common.SettingsRow
 import com.jhaiian.clint.settings.common.SettingsScreenScaffold
-import com.jhaiian.clint.settings.common.SettingsSection
-import com.jhaiian.clint.settings.common.SettingsSectionLabel
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
@@ -43,13 +35,9 @@ fun FindSettingsPane(activity: SettingsActivity) {
     val clearedMessage = stringResource(R.string.find_recent_cleared)
 
     SettingsScreenScaffold {
-        SettingsSectionLabel(stringResource(R.string.find_section_bar))
-        SettingsSection(colors.cardBackground) {
+        SettingsGroup(FindSettings.BAR) {
             SettingsRow(
-                icon = Icons.Filled.VerticalAlignTop,
-                title = stringResource(R.string.find_bar_top_title),
-                summary = stringResource(R.string.find_bar_top_summary),
-                colors = colors,
+                FindSettings.BAR_TOP,
                 onClick = {
                     barTop = !barTop
                     prefs.edit().putBoolean(PREF_FIND_BAR_TOP, barTop).apply()
@@ -58,10 +46,7 @@ fun FindSettingsPane(activity: SettingsActivity) {
             )
             RowDivider(colors.divider)
             SettingsRow(
-                icon = Icons.Filled.LinearScale,
-                title = stringResource(R.string.find_scroll_markers_title),
-                summary = stringResource(R.string.find_scroll_markers_summary),
-                colors = colors,
+                FindSettings.SCROLL_MARKERS,
                 onClick = {
                     scrollMarkers = !scrollMarkers
                     prefs.edit().putBoolean(PREF_FIND_SCROLL_MARKERS, scrollMarkers).apply()
@@ -70,13 +55,9 @@ fun FindSettingsPane(activity: SettingsActivity) {
             )
         }
 
-        SettingsSectionLabel(stringResource(R.string.find_section_search))
-        SettingsSection(colors.cardBackground) {
+        SettingsGroup(FindSettings.SEARCH) {
             SettingsRow(
-                icon = Icons.Filled.Restore,
-                title = stringResource(R.string.find_remember_options_title),
-                summary = stringResource(R.string.find_remember_options_summary),
-                colors = colors,
+                FindSettings.REMEMBER_OPTIONS,
                 onClick = {
                     rememberOptions = !rememberOptions
                     prefs.edit().putBoolean(PREF_FIND_REMEMBER_OPTIONS, rememberOptions).apply()
@@ -85,10 +66,7 @@ fun FindSettingsPane(activity: SettingsActivity) {
             )
             RowDivider(colors.divider)
             SettingsRow(
-                icon = Icons.Filled.Search,
-                title = stringResource(R.string.find_address_bar_title),
-                summary = stringResource(R.string.find_address_bar_summary),
-                colors = colors,
+                FindSettings.ADDRESS_BAR,
                 onClick = {
                     addressBarSuggestion = !addressBarSuggestion
                     prefs.edit().putBoolean(PREF_FIND_ADDRESS_BAR_SUGGESTION, addressBarSuggestion).apply()
@@ -97,13 +75,9 @@ fun FindSettingsPane(activity: SettingsActivity) {
             )
         }
 
-        SettingsSectionLabel(stringResource(R.string.find_section_history))
-        SettingsSection(colors.cardBackground) {
+        SettingsGroup(FindSettings.HISTORY) {
             SettingsRow(
-                icon = Icons.Filled.History,
-                title = stringResource(R.string.find_save_recent_title),
-                summary = stringResource(R.string.find_save_recent_summary),
-                colors = colors,
+                FindSettings.SAVE_RECENT,
                 onClick = {
                     saveRecent = !saveRecent
                     prefs.edit().putBoolean(PREF_FIND_SAVE_RECENT, saveRecent).apply()
@@ -112,10 +86,7 @@ fun FindSettingsPane(activity: SettingsActivity) {
             )
             RowDivider(colors.divider)
             SettingsRow(
-                icon = Icons.Filled.DeleteSweep,
-                title = stringResource(R.string.find_clear_recent_title),
-                summary = stringResource(R.string.find_clear_recent_summary),
-                colors = colors,
+                FindSettings.CLEAR_RECENT,
                 onClick = {
                     prefs.edit().remove(PREF_FIND_RECENT).apply()
                     Toast.makeText(activity, clearedMessage, Toast.LENGTH_SHORT).show()

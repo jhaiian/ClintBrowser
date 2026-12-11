@@ -3,6 +3,7 @@ package com.jhaiian.clint.quiver.engine
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
 
 data class CompiledManifestEntry(
     val id: Long,
@@ -70,7 +71,7 @@ object CompiledManifest {
                 durationMs = root.optLong("durationMs", 0L),
                 compiledAtMillis = root.optLong("compiledAtMillis", 0L),
             )
-        } catch (e: org.json.JSONException) {
+        } catch (e: JSONException) {
             null
         }
     }

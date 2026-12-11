@@ -5,23 +5,23 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import com.jhaiian.clint.R
+import androidx.core.os.HandlerCompat
+import com.jhaiian.clint.browser.BrowserHosts
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.media.BackgroundPlayback
 import com.jhaiian.clint.browser.network.NetworkSwitchMonitor
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.ui.showClintSnackbar
+import android.os.Process
+import android.webkit.CookieManager
+import com.jhaiian.clint.util.ignoreErrors
 
 private const val NETWORK_REAVAILABLE_DELAY_MS = 600L
 
 private val networkHandler = Handler(Looper.getMainLooper())
 
-internal fun MainActivity.attachNetworkSwitchMonitor() {
-    NetworkSwitchMonitor.listener = { change -> onNetworkChanged(change) }
-}
-
 internal fun MainActivity.detachNetworkSwitchMonitor() {
-    NetworkSwitchMonitor.listener = null
-    networkHandler.removeCallbacksAndMessages(null)
+    networkHandler.removeCallbacksAndMessages(this)
 }
 
 internal fun MainActivity.consumeEngineRestartIntent(source: Intent?): Boolean {
@@ -31,6 +31,7 @@ internal fun MainActivity.consumeEngineRestartIntent(source: Intent?): Boolean {
 }
 
 internal fun MainActivity.performPendingEngineRestart(foreground: Boolean = true) {
+    if (isWebApp) return
     val request = NetworkSwitchMonitor.restartRequest
     if (request == NetworkSwitchMonitor.RestartRequest.NONE || !foreground) return
     NetworkSwitchMonitor.restartRequest = NetworkSwitchMonitor.RestartRequest.NONE
@@ -45,19 +46,19 @@ internal fun MainActivity.performPendingEngineRestart(foreground: Boolean = true
 }
 
 private fun MainActivity.setTabsNetworkAvailable(available: Boolean) {
-    tabManager.tabs.forEach { tab -> runCatching { tab.webView.setNetworkAvailable(available) } }
+    tabManager.tabs.forEach { tab -> ignoreErrors { tab.webView.setNetworkAvailable(available) } }
 }
 
-private fun MainActivity.onNetworkChanged(change: NetworkSwitchMonitor.Change) {
+internal fun MainActivity.onNetworkChanged(change: NetworkSwitchMonitor.Change) {
     if (isFinishing || isDestroyed) return
     when (change) {
         NetworkSwitchMonitor.Change.LOST -> setTabsNetworkAvailable(false)
         NetworkSwitchMonitor.Change.RESTORED -> setTabsNetworkAvailable(true)
         NetworkSwitchMonitor.Change.SWITCHED -> {
             setTabsNetworkAvailable(false)
-            networkHandler.postDelayed({
+            HandlerCompat.postDelayed(networkHandler, {
                 if (!isFinishing && !isDestroyed) setTabsNetworkAvailable(true)
-            }, NETWORK_REAVAILABLE_DELAY_MS)
+            }, this, NETWORK_REAVAILABLE_DELAY_MS)
             NetworkSwitchMonitor.requestRestart(NetworkSwitchMonitor.RestartRequest.AUTO)
             performPendingEngineRestart(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         }
@@ -65,7 +66,8 @@ private fun MainActivity.onNetworkChanged(change: NetworkSwitchMonitor.Change) {
 }
 
 private fun MainActivity.engineRestartBlocked(): Boolean =
-    tabManager.tabs.any { it.isIncognito } ||
+    BrowserHosts.hasWebApps() ||
+        tabManager.tabs.any { it.isIncognito } ||
         ClintDownloadManager.activeCount() > 0 ||
         BackgroundPlayback.session.value != null ||
         isVideoFullscreen()
@@ -73,7 +75,7 @@ private fun MainActivity.engineRestartBlocked(): Boolean =
 private fun MainActivity.restartEngine() {
     NetworkSwitchMonitor.engineRestarting = true
     saveTabs(blocking = true)
-    runCatching { android.webkit.CookieManager.getInstance().flush() }
+    ignoreErrors { CookieManager.getInstance().flush() }
     val relaunch = Intent(this, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
         .putExtra(MainActivity.EXTRA_ENGINE_RESTART, true)
@@ -85,5 +87,5 @@ private fun MainActivity.restartEngine() {
         NetworkSwitchMonitor.engineRestarting = false
         return
     }
-    android.os.Process.killProcess(android.os.Process.myPid())
+    Process.killProcess(Process.myPid())
 }

@@ -6,9 +6,7 @@ import androidx.compose.runtime.setValue
 
 class MiscUiState(
     initialDefaultBrowserSummary: String,
-    initialNetworkAutoRecovery: Boolean,
-    val hideStatusBar: Boolean,
-val hideSystemNavigation: Boolean
+    initialNetworkAutoRecovery: Boolean
 ) {
     var defaultBrowserSummary by mutableStateOf(initialDefaultBrowserSummary)
     var networkAutoRecovery by mutableStateOf(initialNetworkAutoRecovery)

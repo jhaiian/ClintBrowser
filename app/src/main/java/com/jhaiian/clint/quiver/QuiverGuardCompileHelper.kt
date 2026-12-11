@@ -1,5 +1,6 @@
 package com.jhaiian.clint.quiver
 
+import com.jhaiian.clint.ui.status.formatElapsedSeconds
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.quiver.engine.CompileEvent
@@ -36,12 +37,12 @@ internal fun QuiverGuardActivity.handleBackNavigation() {
         return
     }
     uiState.confirmDialog = ConfirmDialogConfig(
-        title = getString(R.string.quiver_guard_back_dialog_title),
+        title = getString(R.string.shared_back_dialog_title),
         message = getString(R.string.quiver_guard_back_dialog_message),
         neutralLabel = getString(R.string.action_cancel),
-        negativeLabel = getString(R.string.quiver_guard_back_dialog_discard),
+        negativeLabel = getString(R.string.shared_back_dialog_discard),
         onNegative = { discardPendingChanges(); finish() },
-        positiveLabel = getString(R.string.quiver_guard_back_dialog_compile),
+        positiveLabel = getString(R.string.shared_back_dialog_compile),
         onPositive = { startCompilation() }
     )
 }
@@ -120,7 +121,7 @@ internal fun QuiverGuardActivity.startCompilation() {
 
     uiState.compileProgress = CompileProgressUi(
         stageText = "", listCounterText = "", rulesText = "",
-        elapsedText = getString(R.string.quiver_guard_compile_progress_elapsed, "0s")
+        elapsedText = getString(R.string.shared_compile_progress_elapsed, "0s")
     )
 
     val compileStartMs = System.currentTimeMillis()
@@ -131,7 +132,7 @@ internal fun QuiverGuardActivity.startCompilation() {
             delay(500L)
             val elapsedSec = (System.currentTimeMillis() - compileStartMs) / 1000L
             uiState.compileProgress = uiState.compileProgress?.copy(
-                elapsedText = getString(R.string.quiver_guard_compile_progress_elapsed, formatElapsedSeconds(elapsedSec))
+                elapsedText = getString(R.string.shared_compile_progress_elapsed, formatElapsedSeconds(elapsedSec))
             )
         }
     }
@@ -143,7 +144,7 @@ internal fun QuiverGuardActivity.startCompilation() {
                     is CompileEvent.Progress -> {
                         val p = event.progress
                         uiState.compileProgress = uiState.compileProgress?.copy(
-                            listCounterText = getString(R.string.quiver_guard_compile_progress_list, p.completedLists, p.totalLists),
+                            listCounterText = getString(R.string.shared_compile_progress_list, p.completedLists, p.totalLists),
                             stageText = compileStageLabel(p.stage, p.currentFilterListName),
                             rulesText = getString(R.string.quiver_guard_compile_progress_rules, NumberFormat.getNumberInstance().format(p.rulesProcessed))
                         )
@@ -250,14 +251,14 @@ private fun QuiverGuardActivity.showCompileSuccessDialog(result: CompileResult.S
     val s = result.statistics
     uiState.compileResult = CompileResultUi(
         isSuccess = true,
-        title = getString(R.string.quiver_guard_compile_success_title),
+        title = getString(R.string.shared_compile_success_title),
         rows = listOf(
             CompileResultRow(getString(R.string.quiver_guard_compile_result_label_lists), fmt.format(listCount)),
             CompileResultRow(getString(R.string.quiver_guard_compile_result_label_rules), fmt.format(s.ruleLines)),
             CompileResultRow(getString(R.string.quiver_guard_compile_result_label_comments), fmt.format(s.commentLines)),
             CompileResultRow(getString(R.string.quiver_guard_compile_result_label_empty), fmt.format(s.emptyLines)),
-            CompileResultRow(getString(R.string.quiver_guard_compile_result_label_size), formatFileSize(result.outputFileSizeBytes)),
-            CompileResultRow(getString(R.string.quiver_guard_compile_result_label_duration), formatElapsedSeconds(result.durationMs / 1000L))
+            CompileResultRow(getString(R.string.shared_compile_result_label_size), formatFileSize(result.outputFileSizeBytes)),
+            CompileResultRow(getString(R.string.shared_compile_result_label_duration), formatElapsedSeconds(result.durationMs / 1000L))
         )
     )
 }
@@ -268,13 +269,13 @@ private fun QuiverGuardActivity.showCompileFailureDialog(result: CompileResult.F
             append(getString(R.string.quiver_guard_compile_failure_failed_list, it))
             append("\n")
         }
-        append(getString(R.string.quiver_guard_compile_failure_details, result.message))
+        append(getString(R.string.shared_compile_failure_details, result.message))
         append("\n")
-        append(getString(R.string.quiver_guard_compile_failure_previous_active))
+        append(getString(R.string.shared_compile_failure_previous_active))
     }
     uiState.compileResult = CompileResultUi(
         isSuccess = false,
-        title = getString(R.string.quiver_guard_compile_failure_title),
+        title = getString(R.string.shared_compile_failure_title),
         rows = emptyList(),
         failureDetail = detail,
         onRetry = { startCompilation() }
@@ -288,9 +289,3 @@ private fun QuiverGuardActivity.compileStageLabel(stage: CompileStage, currentLi
         CompileStage.PARSING    -> getString(R.string.quiver_guard_compile_progress_stage_parsing, currentList ?: "")
         CompileStage.FINALIZING -> getString(R.string.quiver_guard_compile_progress_stage_finalizing)
     }
-
-internal fun formatElapsedSeconds(totalSeconds: Long): String {
-    val m = totalSeconds / 60L
-    val s = totalSeconds % 60L
-    return if (m > 0) "${m}m ${s}s" else "${s}s"
-}

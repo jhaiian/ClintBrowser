@@ -8,6 +8,7 @@ import com.jhaiian.clint.history.SearchHistoryManager
 import com.jhaiian.clint.settings.datasaver.DataSaverSiteException
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
 import com.jhaiian.clint.tabs.TabSessionManager
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -111,7 +112,7 @@ object BrowsingDataCleaner {
         withContext(Dispatchers.Main) {
             if (BrowsingDataType.COOKIES in selection) PrivacyGuard.clearCookiesAndSiteData()
             if (BrowsingDataType.CACHE in selection) PrivacyGuard.clearCache(app)
-            if (BrowsingDataType.SITE_SETTINGS in selection) runCatching { GeolocationPermissions.getInstance().clearAll() }
+            if (BrowsingDataType.SITE_SETTINGS in selection) ignoreErrors { GeolocationPermissions.getInstance().clearAll() }
         }
         if (BrowsingDataType.TABS in selection) closeAllTabsPending = true
     }

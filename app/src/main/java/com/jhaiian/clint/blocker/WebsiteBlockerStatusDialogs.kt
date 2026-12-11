@@ -1,13 +1,13 @@
 package com.jhaiian.clint.blocker
 
-import androidx.compose.foundation.layout.Arrangement
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,19 +20,16 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatFileSize
 
 @Composable
-fun WebsiteBlockerDownloadProgressDialog(progress: WebsiteBlockerDownloadProgress?, categoryName: String?, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onCancel: () -> Unit) {
+fun WebsiteBlockerDownloadProgressDialog(progress: WebsiteBlockerDownloadProgress?, categoryName: String?, onCancel: () -> Unit) {
     if (progress == null || categoryName == null) return
     val colors = LocalClintColors.current
     ClintDialog(
-        title = stringResource(R.string.quiver_guard_download_dialog_title, categoryName),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
+        title = stringResource(R.string.shared_download_dialog_title, categoryName),
         onDismiss = {},
         cancelable = false,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), onClick = onCancel)
             }
         }
     ) {
@@ -62,21 +59,20 @@ fun WebsiteBlockerDownloadProgressDialog(progress: WebsiteBlockerDownloadProgres
 
 @Composable
 private fun websiteBlockerDownloadStatusText(progress: WebsiteBlockerDownloadProgress): String = when {
-    progress.bytesRead == 0L && progress.contentLength == 0L -> stringResource(R.string.quiver_guard_download_progress_starting)
+    progress.bytesRead == 0L && progress.contentLength == 0L -> stringResource(R.string.shared_download_progress_starting)
     progress.contentLength > 0L -> {
         val percent = ((progress.bytesRead * 100) / progress.contentLength).toInt()
-        stringResource(R.string.quiver_guard_download_progress_known, formatFileSize(progress.bytesRead), formatFileSize(progress.contentLength), percent)
+        stringResource(R.string.shared_download_progress_known, formatFileSize(progress.bytesRead), formatFileSize(progress.contentLength), percent)
     }
-    else -> stringResource(R.string.quiver_guard_download_progress_unknown, formatFileSize(progress.bytesRead))
+    else -> stringResource(R.string.shared_download_progress_unknown, formatFileSize(progress.bytesRead))
 }
 
 @Composable
-fun WebsiteBlockerCompileProgressDialog(progress: WebsiteBlockerCompileProgressUi?, hideStatusBar: Boolean, hideSystemNavigation: Boolean) {
+fun WebsiteBlockerCompileProgressDialog(progress: WebsiteBlockerCompileProgressUi?) {
     if (progress == null) return
     val colors = LocalClintColors.current
     ClintDialog(
         title = stringResource(R.string.website_blocker_compile_progress_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = {},
         cancelable = false,
         footer = {}
@@ -90,26 +86,19 @@ fun WebsiteBlockerCompileProgressDialog(progress: WebsiteBlockerCompileProgressU
 }
 
 @Composable
-fun WebsiteBlockerCompileResultDialog(result: WebsiteBlockerCompileResultUi?, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onDismiss: () -> Unit) {
+fun WebsiteBlockerCompileResultDialog(result: WebsiteBlockerCompileResultUi?, onDismiss: () -> Unit) {
     if (result == null) return
     val colors = LocalClintColors.current
     ClintDialog(
         title = result.title,
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
+            ClintDialogFooter {
                 if (result.onRetry != null) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.quiver_guard_compile_action_dismiss), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
-                    TextButton(onClick = { onDismiss(); result.onRetry.invoke() }) {
-                        Text(stringResource(R.string.quiver_guard_compile_action_retry), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
+                    ClintDialogButton(stringResource(R.string.shared_compile_action_dismiss), onClick = onDismiss)
+                    ClintDialogButton(stringResource(R.string.shared_compile_action_retry)) { onDismiss(); result.onRetry.invoke() }
                 } else {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_ok), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
+                    ClintDialogButton(stringResource(R.string.action_ok), onClick = onDismiss)
                 }
             }
         }

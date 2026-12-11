@@ -10,7 +10,14 @@ internal object FilterListContentValidator {
 
     data class FilterListAnalysis(val ruleCount: Long, val metadata: Map<String, String>)
 
-    fun looksLikeHtml(file: File): Boolean {
+    private val HTML_MARKERS = listOf("<!doctype html", "<html", "<head", "<body")
+
+    fun validate(file: File): FilterListAnalysis? {
+        if (!file.isFile || file.length() <= 0L || looksLikeHtml(file)) return null
+        return analyzeFile(file).takeIf { it.ruleCount > 0L }
+    }
+
+    private fun looksLikeHtml(file: File): Boolean {
         val sample = try {
             file.bufferedReader().use { reader ->
                 val buffer = CharArray(HTML_SNIFF_CHARS)
@@ -20,11 +27,11 @@ internal object FilterListContentValidator {
         } catch (_: Exception) {
             ""
         }
-        val lowered = sample.trimStart().lowercase()
-        return lowered.startsWith("<!doctype html") || lowered.startsWith("<html")
+        val lowered = sample.trimStart('\uFEFF', ' ', '\t', '\r', '\n').lowercase()
+        return lowered.startsWith("<") && HTML_MARKERS.any { it in lowered }
     }
 
-    fun analyzeFile(file: File): FilterListAnalysis {
+    private fun analyzeFile(file: File): FilterListAnalysis {
         var ruleCount = 0L
         val metadata = mutableMapOf<String, String>()
         var headerEnded = false

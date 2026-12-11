@@ -6,14 +6,16 @@ import android.graphics.Color
 import android.webkit.WebView
 import androidx.preference.PreferenceManager
 import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.customtheme.resolveThemeChrome
 import com.jhaiian.clint.settings.accessibility.AccessibilityPrefs
 import com.jhaiian.clint.ui.theme.ThemeMode
+import com.jhaiian.clint.util.ignoreErrors
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.WeakHashMap
+import com.jhaiian.clint.ui.theme.AppearancePrefs
+import com.jhaiian.clint.util.get
 
 object WebAccessibility {
 
@@ -26,6 +28,8 @@ object WebAccessibility {
     private val colorFilterHandlers = WeakHashMap<WebView, ScriptHandler>()
     private var forceZoomScript: String? = null
     private var colorFilterTemplate: String? = null
+
+    private val fontSizeOverrides = WeakHashMap<WebView, Int>()
 
     fun apply(context: Context, webView: WebView) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -45,8 +49,14 @@ object WebAccessibility {
         }
     }
 
+    fun setFontSizeOverride(context: Context, webView: WebView, zoom: Int?) {
+        if (fontSizeOverrides[webView] == zoom) return
+        if (zoom == null) fontSizeOverrides.remove(webView) else fontSizeOverrides[webView] = zoom
+        applyFontSize(context, PreferenceManager.getDefaultSharedPreferences(context), webView)
+    }
+
     private fun applyFontSize(context: Context, prefs: SharedPreferences, webView: WebView) {
-        val zoom = if (AccessibilityPrefs.autoFontSize(prefs)) {
+        val zoom = fontSizeOverrides[webView] ?: if (AccessibilityPrefs.autoFontSize(prefs)) {
             Math.round(context.resources.configuration.fontScale * 100f).coerceAtLeast(1)
         } else {
             AccessibilityPrefs.fontSizePercent(prefs)
@@ -59,11 +69,11 @@ object WebAccessibility {
         if (forceZoomEnabled[webView] == enabled) return
         val first = !forceZoomEnabled.containsKey(webView)
         forceZoomEnabled[webView] = enabled
-        runCatching { forceZoomHandlers.remove(webView)?.remove() }
+        ignoreErrors { forceZoomHandlers.remove(webView)?.remove() }
         if (!enabled) return
         val script = forceZoomScript ?: loadAsset(context, "force_zoom.js").also { forceZoomScript = it }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            runCatching { forceZoomHandlers[webView] = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*")) }
+            ignoreErrors { forceZoomHandlers[webView] = PageScriptGuard.add(webView, script, setOf("*")) }
         }
         if (!first) webView.evaluateJavascript(script, null)
     }
@@ -72,12 +82,12 @@ object WebAccessibility {
         if (colorFilterApplied[webView] == config) return
         val first = !colorFilterApplied.containsKey(webView)
         colorFilterApplied[webView] = config
-        runCatching { colorFilterHandlers.remove(webView)?.remove() }
+        ignoreErrors { colorFilterHandlers.remove(webView)?.remove() }
         val template = colorFilterTemplate ?: loadAsset(context, "color_filter.js").also { colorFilterTemplate = it }
         val script = template.replace(COLOR_FILTER_PLACEHOLDER, config)
         val enabled = config != COLOR_FILTER_OFF_CONFIG
         if (enabled && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            runCatching { colorFilterHandlers[webView] = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*")) }
+            ignoreErrors { colorFilterHandlers[webView] = PageScriptGuard.add(webView, script, setOf("*")) }
         }
         if (!first) webView.evaluateJavascript(script, null)
     }
@@ -87,17 +97,18 @@ object WebAccessibility {
         if (mode == AccessibilityPrefs.COLOR_FILTER_OFF) return COLOR_FILTER_OFF_CONFIG
         val config = JSONObject().put("m", mode)
         if (mode == AccessibilityPrefs.COLOR_FILTER_MONOCHROME) config.put("t", colorFilterTint(context, prefs))
+        if (AccessibilityPrefs.colorFilterKeepImages(prefs)) config.put("i", true)
         return config.toString()
     }
 
     private fun colorFilterTint(context: Context, prefs: SharedPreferences): JSONArray {
-        val theme = prefs.getString("app_theme", "system") ?: "system"
+        val theme = prefs[AppearancePrefs.THEME]
         val primary = runCatching {
             resolveThemeChrome(
                 context,
                 if (ThemeMode.isLight(theme)) "light" else "dark",
-                prefs.getString("accent_color", "material_you") ?: "material_you",
-                prefs.getString("surface_intensity", "soft_tint") ?: "soft_tint"
+                prefs[AppearancePrefs.ACCENT],
+                prefs[AppearancePrefs.INTENSITY]
             ).primary
         }.getOrDefault(0xFF3F6FD8.toInt())
         return JSONArray()

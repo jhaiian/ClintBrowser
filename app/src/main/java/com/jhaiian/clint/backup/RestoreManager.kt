@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -12,6 +13,7 @@ import java.io.FileOutputStream
 import com.jhaiian.clint.shortcuts.ShortcutDatabase
 import com.jhaiian.clint.shortcuts.ShortcutIconStore
 import java.util.zip.ZipFile
+import java.util.zip.ZipEntry
 
 data class StagedBackupFile(val rawFile: File, val header: BackupContainerHeader)
 
@@ -233,7 +235,7 @@ object RestoreManager {
         file.delete()
     }
 
-    private fun restoreSingleFile(context: Context, zip: ZipFile, zipEntry: java.util.zip.ZipEntry, destFile: File, type: BackupEntryType) {
+    private fun restoreSingleFile(context: Context, zip: ZipFile, zipEntry: ZipEntry, destFile: File, type: BackupEntryType) {
         destFile.parentFile?.mkdirs()
         val tempFile = File(destFile.parentFile, "${destFile.name}.restoring")
         zip.getInputStream(zipEntry).use { input ->
@@ -257,7 +259,7 @@ object RestoreManager {
     private fun relinkShortcutIcons(context: Context) {
         val dbFile = context.getDatabasePath(ShortcutDatabase.DB_NAME)
         if (!dbFile.exists()) return
-        runCatching {
+        ignoreErrors {
             SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 val ids = mutableListOf<String>()
                 db.rawQuery("SELECT ${ShortcutDatabase.COL_ID} FROM ${ShortcutDatabase.TABLE}", null).use { cursor ->

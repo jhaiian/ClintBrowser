@@ -1,16 +1,15 @@
 package com.jhaiian.clint.quiver
 
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import com.jhaiian.clint.R
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import com.jhaiian.clint.ui.ClintOutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,16 +18,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.RemoteTextFetch
 
 @Composable
 fun AddFilterListFromLinkDialog(
-    hideStatusBar: Boolean, hideSystemNavigation: Boolean,
     fetchStatus: AddLinkFetchStatus,
     onFetch: (url: String) -> Unit,
     onUrlChanged: () -> Unit,
@@ -57,30 +55,19 @@ fun AddFilterListFromLinkDialog(
 
     ClintDialog(
         title = stringResource(R.string.filter_list_add_dialog_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         cancelable = !isFetching,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss, enabled = !isFetching) {
-                    Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
-                TextButton(
-                    onClick = {
-                        if (isFetched) {
-                            if (title.isNotBlank()) onConfirm(url.trim(), title.trim())
-                        } else if (CustomFilterListFetcher.isValidUrl(url.trim())) {
-                            onFetch(url.trim())
-                        } else {
-                            urlError = invalidUrlMessage
-                        }
-                    },
-                    enabled = !isFetching && (if (isFetched) title.isNotBlank() else url.isNotBlank())
-                ) {
-                    Text(
-                        stringResource(if (isFetched) R.string.filter_list_add_action_add else R.string.filter_list_add_action_fetch),
-                        color = colors.primary, fontWeight = FontWeight.Medium
-                    )
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), enabled = !isFetching, onClick = onDismiss)
+                ClintDialogButton(stringResource(if (isFetched) R.string.filter_list_add_action_add else R.string.filter_list_add_action_fetch), enabled = !isFetching && (if (isFetched) title.isNotBlank() else url.isNotBlank())) {
+                    if (isFetched) {
+                        if (title.isNotBlank()) onConfirm(url.trim(), title.trim())
+                    } else if (RemoteTextFetch.isValidUrl(url.trim())) {
+                        onFetch(url.trim())
+                    } else {
+                        urlError = invalidUrlMessage
+                    }
                 }
             }
         }
@@ -118,9 +105,9 @@ fun AddFilterListFromLinkDialog(
                 Text(
                     if (fetching.totalBytes > 0L) {
                         val percent = ((fetching.bytesRead * 100) / fetching.totalBytes).toInt()
-                        stringResource(R.string.quiver_guard_download_progress_known, formatFileSize(fetching.bytesRead), formatFileSize(fetching.totalBytes), percent)
+                        stringResource(R.string.shared_download_progress_known, formatFileSize(fetching.bytesRead), formatFileSize(fetching.totalBytes), percent)
                     } else {
-                        stringResource(R.string.quiver_guard_download_progress_unknown, formatFileSize(fetching.bytesRead))
+                        stringResource(R.string.shared_download_progress_unknown, formatFileSize(fetching.bytesRead))
                     },
                     color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
                 )
@@ -132,7 +119,6 @@ fun AddFilterListFromLinkDialog(
 @Composable
 internal fun AddFilterListFromFileDialog(
     imported: LocalFilterListImportResult.Success,
-    hideStatusBar: Boolean, hideSystemNavigation: Boolean,
     onConfirm: (title: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -142,20 +128,12 @@ internal fun AddFilterListFromFileDialog(
 
     ClintDialog(
         title = stringResource(R.string.filter_list_add_file_dialog_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         cancelable = !isSaving,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss, enabled = !isSaving) {
-                    Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
-                TextButton(
-                    onClick = { if (title.isNotBlank()) { isSaving = true; onConfirm(title.trim()) } },
-                    enabled = !isSaving && title.isNotBlank()
-                ) {
-                    Text(stringResource(R.string.filter_list_add_action_add), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), enabled = !isSaving, onClick = onDismiss)
+                ClintDialogButton(stringResource(R.string.filter_list_add_action_add), enabled = !isSaving && title.isNotBlank()) { if (title.isNotBlank()) { isSaving = true; onConfirm(title.trim()) } }
             }
         }
     ) {

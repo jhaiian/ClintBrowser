@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
+import com.jhaiian.clint.util.ignoreErrors
 
 object NetworkSwitchMonitor {
 
@@ -66,7 +67,7 @@ object NetworkSwitchMonitor {
         val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return
         prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
         registered = true
-        runCatching {
+        ignoreErrors {
             manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     this@NetworkSwitchMonitor.network = network

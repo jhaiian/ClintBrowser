@@ -12,9 +12,20 @@ object DataSaverSiteException {
 
     private val cache = ConcurrentHashMap<String, Boolean>()
 
+    @Volatile
+    var overrideSite: String? = null
+        private set
+
+    fun setOverrideSite(site: String?) {
+        if (site == overrideSite) return
+        overrideSite = site
+        invalidate()
+    }
+
     fun isExcepted(context: Context, host: String?): Boolean {
         if (host.isNullOrEmpty()) return false
         val key = registeredDomain(host)
+        if (key == overrideSite) return true
         return cache.getOrPut(key) {
             SitePermissionManager.getState(
                 context.applicationContext, key, SitePermissionDatabase.TYPE_DATA_SAVER_EXCEPTION

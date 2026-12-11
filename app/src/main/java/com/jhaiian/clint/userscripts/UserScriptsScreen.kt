@@ -76,12 +76,14 @@ import com.jhaiian.clint.ui.listscreen.ListSortKey
 import com.jhaiian.clint.ui.listscreen.SortMenu
 import com.jhaiian.clint.ui.listscreen.ListSortOrder
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
 fun UserScriptsScreen(
     state: UserScriptsUiState,
     maxContentWidth: Dp?,
-    hideStatusBar: Boolean, hideSystemNavigation: Boolean,
     onExit: () -> Unit,
     onToggleMasterEnabled: (Boolean) -> Unit,
     onCreateNew: () -> Unit,
@@ -116,7 +118,7 @@ fun UserScriptsScreen(
     val listState = rememberLazyListState()
     val locked = state.isUpdateRunning
     val fastScrollerInteractive = !state.isSearchMode && state.sortKey == ListSortKey.TITLE
-    val showDeleteFab = state.isInSelectionMode && state.selectedIds.isNotEmpty()
+    val showDeleteFab = state.isInSelectionMode && state.selectedKeys.isNotEmpty()
     val showAddFabs = !state.isInSelectionMode
 
     fun handleBack() {
@@ -133,8 +135,8 @@ fun UserScriptsScreen(
             UserScriptsToolbar(
                 state = state,
                 onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed) },
-                onInvertSelection = { state.invertSelection(displayed) },
+                onSelectAll = { state.selectAll(displayed.map { it.script.id }) },
+                onInvertSelection = { state.invertSelection(displayed.map { it.script.id }) },
                 onRefreshClick = onRefreshClick,
                 onScriptActionsClick = onScriptActionsClick,
                 onSelectionCheckUpdate = onSelectionCheckUpdate,
@@ -155,7 +157,7 @@ fun UserScriptsScreen(
                     Modifier.fillMaxWidth().background(colors.colorErrorContainer).padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Warning, contentDescription = null, tint = colors.colorError, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.colorError, modifier = Modifier.size(20.dp))
                     Text(message, color = colors.colorOnErrorContainer, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
                 }
             }
@@ -181,7 +183,7 @@ fun UserScriptsScreen(
                             items(displayed, key = { it.script.id }) { item ->
                                 UserScriptRow(
                                     item = item,
-                                    isSelected = item.script.id in state.selectedIds,
+                                    isSelected = item.script.id in state.selectedKeys,
                                     isUpdating = item.script.id in state.updatingIds,
                                     masterEnabled = state.isEnabled,
                                     interactionLocked = locked,
@@ -190,8 +192,7 @@ fun UserScriptsScreen(
                                         if (state.isInSelectionMode) state.toggleSelection(item.script.id) else onEditScript(item.script)
                                     },
                                     onLongClick = {
-                                        if (!state.isInSelectionMode) state.enterSelectionMode(item.script.id)
-                                        else if (item.script.id !in state.selectedIds) state.toggleSelection(item.script.id)
+                                        state.enterSelectionWith(item.script.id)
                                     },
                                     onToggleEnabled = { enabled -> onToggleScriptEnabled(item.script, enabled) },
                                     onCheckUpdate = { onItemCheckUpdate(item.script) },
@@ -234,7 +235,7 @@ fun UserScriptsScreen(
 private fun MasterSwitchRow(masterEnabled: Boolean, onToggle: (Boolean) -> Unit) {
     val colors = LocalClintColors.current
     SettingsRow(
-        icon = androidx.compose.material.icons.Icons.Filled.Code,
+        icon = Icons.Filled.Code,
         title = stringResource(R.string.user_scripts_master_switch_title),
         summary = stringResource(R.string.user_scripts_master_switch_summary),
         colors = colors,
@@ -272,7 +273,7 @@ private fun UserScriptsToolbar(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
-                    if (state.isInSelectionMode) androidx.compose.material.icons.Icons.Filled.Close else androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
+                    if (state.isInSelectionMode) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(if (state.isInSelectionMode) R.string.history_cancel_selection_desc else R.string.back),
                     tint = colors.onSurface
                 )
@@ -287,7 +288,7 @@ private fun UserScriptsToolbar(
                 )
             } else {
                 Text(
-                    text = if (state.isInSelectionMode) stringResource(R.string.history_selected_count, state.selectedIds.size) else stringResource(R.string.user_scripts_title),
+                    text = if (state.isInSelectionMode) stringResource(R.string.history_selected_count, state.selectedKeys.size) else stringResource(R.string.user_scripts_title),
                     color = colors.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
@@ -296,14 +297,14 @@ private fun UserScriptsToolbar(
 
             if (showToolbarIcons) {
                 IconButton(onClick = { state.isSearchMode = true }) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = stringResource(R.string.history_search), tint = colors.iconTint)
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.history_search), tint = colors.iconTint)
                 }
                 IconButton(onClick = onRefreshClick) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Update, contentDescription = null, tint = colors.iconTint)
+                    Icon(Icons.Filled.Update, contentDescription = null, tint = colors.iconTint)
                 }
                 Box {
                     IconButton(onClick = { state.sortMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = colors.iconTint)
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = colors.iconTint)
                     }
                     SortMenu(
                         expanded = state.sortMenuOpen,
@@ -317,7 +318,7 @@ private fun UserScriptsToolbar(
                 }
                 Box {
                     IconButton(onClick = onScriptActionsClick) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = stringResource(R.string.history_more_options), tint = colors.iconTint)
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.history_more_options), tint = colors.iconTint)
                     }
                     UserScriptActionsMenu(
                         expanded = state.scriptActionsMenuOpen,
@@ -332,7 +333,7 @@ private fun UserScriptsToolbar(
             if (state.isInSelectionMode) {
                 Box {
                     IconButton(onClick = { state.selectionOptionsMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Checklist, contentDescription = stringResource(R.string.history_more_options), tint = colors.primary)
+                        Icon(Icons.Filled.Checklist, contentDescription = stringResource(R.string.history_more_options), tint = colors.primary)
                     }
                     SelectionOptionsMenu(
                         expanded = state.selectionOptionsMenuOpen,
@@ -341,10 +342,10 @@ private fun UserScriptsToolbar(
                         onDeselectAll = { state.deselectAll() }
                     )
                 }
-                if (state.selectedIds.isNotEmpty()) {
+                if (state.selectedKeys.isNotEmpty()) {
                     Box {
                         IconButton(onClick = { selectionItemOptionsMenuOpen = true }) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
+                            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
                         }
                         UserScriptItemOptionsMenu(
                             expanded = selectionItemOptionsMenuOpen,
@@ -418,7 +419,7 @@ private fun UserScriptRow(
             if (favicon != null) {
                 Image(bitmap = favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(22.dp))
             } else {
-                Icon(androidx.compose.material.icons.Icons.Filled.Code, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Code, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
@@ -428,7 +429,7 @@ private fun UserScriptRow(
         if (!isInSelectionMode) {
             Box(
                 Modifier.clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     enabled = masterEnabled && !interactionLocked
                 ) { onToggleEnabled(!item.script.enabled) },
@@ -439,7 +440,7 @@ private fun UserScriptRow(
         }
         Box {
             IconButton(onClick = { optionsMenuOpen = true }, enabled = masterEnabled && !interactionLocked) {
-                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
+                Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
             }
             UserScriptItemOptionsMenu(
                 expanded = optionsMenuOpen,
@@ -482,7 +483,7 @@ private fun BoxScope.UserScriptsFabMenu(
             containerColor = colors.buttonBackground, contentColor = colors.buttonIconTint,
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 24.dp, end = 20.dp)
         ) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
         }
     }
 
@@ -493,11 +494,11 @@ private fun BoxScope.UserScriptsFabMenu(
             enter = fadeIn(), exit = fadeOut()
         ) {
             Column(horizontalAlignment = Alignment.End) {
-                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_link), icon = androidx.compose.material.icons.Icons.Filled.Link, onClick = onLinkClick)
+                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_link), icon = Icons.Filled.Link, onClick = onLinkClick)
                 Spacer(Modifier.height(10.dp))
-                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_create), icon = androidx.compose.material.icons.Icons.Filled.Code, onClick = onCreateClick)
+                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_create), icon = Icons.Filled.Code, onClick = onCreateClick)
                 Spacer(Modifier.height(10.dp))
-                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_upload), icon = androidx.compose.material.icons.Icons.Filled.UploadFile, onClick = onUploadClick)
+                FabMenuPill(text = stringResource(R.string.user_scripts_add_menu_upload), icon = Icons.Filled.UploadFile, onClick = onUploadClick)
             }
         }
 
@@ -509,7 +510,7 @@ private fun BoxScope.UserScriptsFabMenu(
                 .alpha(if (!enabled) 0.38f else 1f)
         ) {
             Icon(
-                androidx.compose.material.icons.Icons.Filled.Add,
+                Icons.Filled.Add,
                 contentDescription = stringResource(if (isOpen) R.string.action_close else R.string.user_scripts_add_fab_desc),
                 modifier = Modifier.rotate(rotation)
             )
@@ -518,7 +519,7 @@ private fun BoxScope.UserScriptsFabMenu(
 }
 
 @Composable
-private fun FabMenuPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun FabMenuPill(text: String, icon: ImageVector, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     Row(
         Modifier

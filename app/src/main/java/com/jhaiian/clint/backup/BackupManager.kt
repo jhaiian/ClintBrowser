@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.webkit.CookieManager
 import androidx.core.content.pm.PackageInfoCompat
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -12,6 +13,7 @@ import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.jhaiian.clint.profiles.WebProfiles
 
 data class BackupResult(
     val includedCategories: Set<BackupCategory>,
@@ -34,7 +36,7 @@ object BackupManager {
         if (BackupCategory.COOKIES in categories || BackupCategory.PROFILES in categories) {
             withContext(Dispatchers.Main) {
                 CookieManager.getInstance().flush()
-                com.jhaiian.clint.profiles.WebProfiles.flushAll()
+                WebProfiles.flushAll()
             }
         }
         val tempZip = File.createTempFile("clint_backup_", ".zip", appContext.cacheDir)
@@ -134,7 +136,7 @@ object BackupManager {
 
     private fun checkpointDatabase(file: File) {
         if (!file.exists()) return
-        runCatching {
+        ignoreErrors {
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
             }

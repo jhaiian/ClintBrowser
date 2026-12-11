@@ -1,6 +1,6 @@
 # Terms of Service for Clint Browser
 
-*Last updated: November 24, 2026*
+*Last updated: December 11, 2026*
 
 ## 1. What These Terms Cover
 
@@ -94,7 +94,13 @@ Clint Browser can hand downloads to another download manager app you choose, inc
 
 These apps are made by third parties. The developer doesn't make, review, or control them, and isn't responsible for what they do with that information or for downloads that fail in them. Only choose a download manager you trust.
 
-## 12. Parental Controls
+## 12. Play with Lucky
+
+Clint Browser can send a video to Lucky, a separate video player app from the same developer. When you tap Play with Lucky, Clint Browser passes Lucky the video's link, the page title, your browser's User-Agent, the Referer, the website's cookies, the request headers, and your position in the video, so videos that need your login keep working. Cookies can give whoever has them full access to your account on that website.
+
+Lucky is its own app with its own privacy policy and terms. Videos may not play in it, for example when a website blocks it or when your version of Lucky is too old. Only send it videos you're okay sharing.
+
+## 13. Parental Controls
 
 Clint Browser lets you set a parental password that has to be entered before Website Blocker, history, or backup restore can be changed in ways that weaken your protection. Without a password, turning off Website Blocker asks for a short wait and a typed code instead.
 
@@ -102,19 +108,27 @@ These features make it harder to undo your protection on a whim, but they can't 
 
 The parental password can't be recovered. If you forget it, the developer can't reset it for you, and the only way to remove it is to clear Clint Browser's data, which also deletes everything else in the app.
 
-## 13. Network Recovery and Website Theme
+## 14. Shortcuts and Widgets
+
+Shortcuts add websites to your home screen, and widgets show parts of your Clint Browser data there. They depend on your phone's launcher, which the developer doesn't make or control, so they may look different, update late, or stop working on some phones. Some launchers also remove home screen shortcuts when you change the app icon, so you may need to add them again.
+
+Shortcuts open websites made by others, and the Terms about third-party content still apply to them. Each shortcut can have its own custom settings, such as a custom user agent or turning off Quiver Guard. Some of them, like Allow blocked sites, can let a shortcut open sites that Website Blocker would normally block. That setting has no effect while parental controls protect Website Blocker. When you share text or a link to a shortcut, it is sent to that shortcut's website, which handles it under its own terms. Check what you share before you pick a shortcut.
+
+Widgets can show things like your bookmarks, recent pages, and downloads on your home screen, where anyone who can see your screen can read them. You are responsible for choosing which widgets to add and where.
+
+## 15. Network Recovery and Website Theme
 
 When Recover after network changes is on, Clint Browser restarts its browser engine after a VPN or network switch. Your tabs are restored, but anything a page hadn't saved yet, such as text you typed into a form, may be lost. You can turn this off in Settings.
 
 Letting websites use their own appearance instead of the app theme can make some pages look different than you expect, for example bright pages while the app is in dark mode. The developer doesn't control how each website looks.
 
-## 14. Page Translation
+## 16. Page Translation
 
 Clint Browser can translate web pages using Firefox's translation engine, which runs on your device. The language files it needs are downloaded from Mozilla, a third party the developer doesn't control.
 
 Translations are produced automatically by machine translation and **can be inaccurate, incomplete, or misleading**. They may change the meaning of the original text. Don't rely on a translation for anything important, such as legal, medical, financial, or safety information, without checking the original page. The developer is not responsible for errors in translations or for any decisions you make based on them.
 
-## 15. No Warranty
+## 17. No Warranty
 
 Clint Browser is provided **"as is"** and **"as available"**. To the maximum extent permitted by law, the developer disclaims all warranties, express or implied, including:
 
@@ -125,7 +139,7 @@ Clint Browser is provided **"as is"** and **"as available"**. To the maximum ext
 
 You use the app entirely at your own risk.
 
-## 16. Limitation of Liability
+## 18. Limitation of Liability
 
 In no event shall the developer be liable for any damages arising from your use of Clint Browser, including but not limited to:
 
@@ -139,7 +153,7 @@ In no event shall the developer be liable for any damages arising from your use 
 
 Some jurisdictions do not allow certain liability exclusions. In those cases, this limitation applies to the fullest extent permitted by law.
 
-## 17. Third‑Party Content
+## 19. Third‑Party Content
 
 Clint Browser is a **browser**, it renders content from websites, search engines, and online services that are completely outside the developer's control. We do not:
 
@@ -148,15 +162,15 @@ Clint Browser is a **browser**, it renders content from websites, search engines
 
 You are responsible for your own browsing choices.
 
-## 18. Changes to These Terms
+## 20. Changes to These Terms
 
 These Terms may be updated occasionally. Changes will be posted on the GitHub repository. The app will always link to the latest version. If you continue using Clint Browser after an update, you accept the new Terms.
 
-## 19. Governing Law
+## 21. Governing Law
 
 These Terms are governed by the laws of the Philippines. If you live elsewhere, your local consumer rights may also apply.
 
-## 20. Contact
+## 22. Contact
 
 For questions or permission requests:
 

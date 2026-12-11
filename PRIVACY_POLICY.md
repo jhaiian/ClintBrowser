@@ -1,6 +1,6 @@
 # Privacy Policy for Clint Browser
 
-*Last updated: November 24, 2026*
+*Last updated: December 11, 2026*
 
 ## Overview
 
@@ -49,7 +49,7 @@ All browsing data, including history, cookies, cached content, and site storage,
 
 **Tab groups and pinned tabs.** Group names, colors, which tabs belong to each group, and which tabs are pinned are stored locally on your device along with your open tabs. Incognito groups are kept in memory only and are gone when you close the app.
 
-**Recently closed tabs.** When you close tabs, Clint Browser briefly keeps them in memory so you can tap Undo and bring them back. Your last 25 closed tabs are also saved on your device so you can reopen them from Recently closed in the tab manager. Only each tab's address, title, profile, group, position, and whether it was pinned are saved. The list is cleared when you delete your browsing history or remove a profile, and you can clear it yourself at any time. Incognito tabs are never kept for undo or saved to the list.
+**Recently closed tabs.** When you close tabs, Clint Browser briefly keeps them in memory so you can tap Undo and bring them back. Your last 25 closed tabs are also saved on your device so you can reopen them from Recently closed in the tab manager. Only each tab's address, title, profile, group, position, and whether it was pinned are saved. The list is cleared when you delete your browsing history, remove a profile, or exit with Clear data on exit turned on, and you can clear it yourself at any time. Tabs closed by Delete browsing data are never added to it. Incognito tabs are never kept for undo or saved to the list.
 
 **Find in page.** What you search for with Find in page is matched on your device and never sent anywhere. Your recent searches are saved on your device so they show up when the find bar is empty. Nothing is saved from private tabs. You can turn saving off or clear the list in the Find in page settings under Browser.
 
@@ -76,8 +76,8 @@ These options reduce some kinds of tracking but cannot stop all of it. Websites 
 - **Incognito keyboard** (on by default): Asks your keyboard not to learn what you type in Incognito Mode. This is a request made through Android, and a keyboard app may choose to ignore it.
 - **Auto-clear clipboard** (off by default): After you copy something while using Clint Browser, clears the clipboard after 30 seconds, 1 minute, or 5 minutes, as long as the clipboard content hasn't changed in the meantime. This relies on the app still running, so if Android closes the app before the timer ends, the clipboard may not be cleared.
 - **Parental controls** (off by default): You can set a parental password that has to be entered before Website Blocker, history, or backup restore can be changed in ways that weaken your protection. The password is never stored as plain text. Only a salted, one-way hash of it is kept on your device, along with a count of wrong attempts so Clint Browser can lock you out for a while after too many. The password isn't included in backups, it's never sent anywhere, and the developer can't recover it if you forget it.
-- **Website Blocker protection**: Without a parental password, turning off Website Blocker or deleting its protected lists asks you to wait 30 seconds and type a random code. The code is made on your device and isn't sent anywhere.
-- **Clear data on exit** (off by default): Deletes the data you select when you close the app. A **Data to clear** option lets you choose any of **Browsing history**, **Cookies and site data**, **Cache**, and **Open tabs**. The first three are selected by default, and **Open tabs** is not. Bookmarks, downloads, and settings are not affected. If the app is closed in a way that doesn't let the cleanup finish, such as being force-stopped, the cleanup is completed the next time you open the app.
+- **Website Blocker protection**: Without a parental password, turning off Website Blocker or deleting its protected lists asks you to wait 30 seconds and type a random code. The code is made on your device and isn't sent anywhere. While parental controls protect Website Blocker, a shortcut's Allow blocked sites setting has no effect.
+- **Clear data on exit** (off by default): Deletes the data you select when you close the app. A **Data to clear** option lets you choose any of **Browsing history**, **Cookies and site data**, **Cache**, and **Open tabs**. The first three are selected by default, and **Open tabs** is not. Your recently closed tabs are cleared too. Bookmarks, downloads, and settings are not affected. If the app is closed in a way that doesn't let the cleanup finish, such as being force-stopped, the cleanup is completed the next time you open the app. Choosing Exit Clint in the browser menu closes the app completely and then deletes this data the same way.
 
 ---
 
@@ -101,6 +101,18 @@ Clint Browser's video player shows its own controls over videos on websites.
 - **Switching quality or audio.** If Media Capture found other versions of a video, picking one loads that stream straight from the website. The website sees that request the same way it would see the page loading it.
 - **Your settings stay on your device.** Your player settings, the screen fit you picked, and the brightness and volume you last set (if you turn on Remember brightness and volume) are stored locally.
 - **Picture-in-picture uses Android's own feature.** Its controls are handled by your device, and nothing is sent anywhere.
+
+---
+
+## Play with Lucky
+
+Lucky is a separate video player app from the same developer. Clint Browser can send a video to it when you tap Play with Lucky.
+
+- **Nothing is sent until you tap.** Clint Browser only passes a video to Lucky when you choose Play with Lucky from Media Capture or its video preview, the download dialog, a finished download, or a video link's menu.
+- **What Lucky receives.** Clint Browser passes Lucky the video's link, the page title, your browser's User-Agent, the Referer, the website's cookies, the request headers, and your position in the video, so Lucky can play it the way the page did. Cookies can give full access to your account on that website, so only send videos you're okay sharing with Lucky.
+- **After that, it's Lucky's job.** What Lucky does with this information is covered by Lucky's own privacy policy, not this one. Lucky is free and open source.
+- **Checking if Lucky is installed.** Clint Browser looks on your device for the Lucky app to decide whether to show the install prompt. Nothing about it is sent anywhere.
+- **Getting Lucky.** The Get Lucky and Update Lucky buttons open Lucky's releases page on GitHub in your browser. Your IP address is visible to GitHub for that request, the same as visiting any website.
 
 ---
 
@@ -229,7 +241,7 @@ Website icons (favicons) are loaded to help identify sites in tabs, history, and
 
 When using the fallback service, only the domain name is sent to retrieve the icon. No personal data or browsing history is included.
 
-**High-resolution icons.** Favicons in tabs, the tab strip, history, bookmarks, and suggestions, as well as homepage favorites and home screen shortcuts, use larger icons when available. Incognito tabs never look up high-resolution icons. To find one, Clint Browser first checks the website itself for its larger icons and web app manifest. If the site doesn't offer a large enough icon, Clint Browser asks Google's favicon service (`t3.gstatic.com`) and then DuckDuckGo's favicon service. Only the site's address without any page path (for example, `https://example.com`) is sent to Google, and only the domain name is sent to DuckDuckGo. Found icons are cached on your device.
+**High-resolution icons.** Favicons in tabs, the tab strip, history, bookmarks, and suggestions, as well as homepage favorites and home screen shortcuts, use larger icons when available. Incognito tabs never look up high-resolution icons, and favicons from Incognito pages are never saved on your device. To find one, Clint Browser first checks the website itself for its larger icons and web app manifest. If the site doesn't offer a large enough icon, Clint Browser asks Google's favicon service (`t3.gstatic.com`) and then DuckDuckGo's favicon service. Only the site's address without any page path (for example, `https://example.com`) is sent to Google, and only the domain name is sent to DuckDuckGo. Found icons are cached on your device.
 
 If you turn off favicons in Data Saver, none of these requests are made.
 
@@ -239,7 +251,7 @@ You can review DuckDuckGo's privacy policy at https://duckduckgo.com/privacy and
 
 ## Bookmarks
 
-Bookmarks are stored locally on your device only using SQLite. Each profile has its own bookmarks. They are never synced, uploaded, or shared. You can delete them at any time through the app or by clearing app storage.
+Bookmarks are stored locally on your device only using SQLite. Each profile has its own bookmarks, and exporting them only includes the profile you're using. They are never synced, uploaded, or shared. You can delete them at any time through the app or by clearing app storage.
 
 ---
 
@@ -272,7 +284,7 @@ Files you download are saved directly to your device. Clint Browser does not upl
 
 **Gallery and other apps.** When a download finishes, Clint Browser asks Android to add it to the device's media index, the same as other apps that save files. This makes pictures, videos, and music show up in your gallery and in other apps that are allowed to see your media. This also applies to downloads from Incognito tabs. If you don't want a file to show up there, move or delete it after it finishes.
 
-**Notifications and live updates.** Download notifications can show the file name and progress. On Android 16 and newer, active downloads can also show as a live update in the status bar, on the lock screen, or in the island on supported phones. What shows on your lock screen depends on your phone's lock screen notification settings. You can turn live updates off in Customize downloads.
+**Notifications and live updates.** Download notifications can show the file name and progress. On Android 16 and newer, active downloads can also show as a live update, with the file name, progress, speed, and time left, in the status bar, on the lock screen, or in the island on supported phones. Live updates are off by default, and you can turn them on in Customize downloads. What shows on your lock screen depends on your phone's lock screen notification settings.
 
 **Playing a video before you download it.** The Play button in the download dialog streams the video from the website using the same browser details, Referer, and cookies as the download. The website sees that request the same way it would see the download.
 
@@ -310,11 +322,12 @@ That said, this privacy statement is not an absolute guarantee of privacy or sec
 
 ## Website Blocker
 
-Website Blocker lets you block entire categories of sites (ads, malware, piracy, tracking, and more) at the domain level.
+Website Blocker lets you block entire categories of sites (gambling, malware, piracy, pornography, scams, and social media) at the domain level.
 
-- **Downloading category lists requires network access.** When you enable a category, Clint Browser downloads that category's host list directly from its source on GitHub (either `blocklistproject.github.io` or `raw.githubusercontent.com`, depending on the category). This means your device's IP address is visible to GitHub for that request, the same as visiting any website. No personal data, browsing history, or identifiers from Clint Browser are sent along with it.
+- **Downloading category lists requires network access.** When you enable a category, Clint Browser downloads that category's host list directly from the HaGeZi DNS Blocklists on GitHub (`raw.githubusercontent.com`). This means your device's IP address is visible to GitHub for that request, the same as visiting any website. No personal data, browsing history, or identifiers from Clint Browser are sent along with it.
 - **Everything else happens locally.** Once downloaded, host lists are compiled into a local blocking engine entirely on your device. Checking whether a site should be blocked never involves a network request or a third-party server.
 - **Custom websites you add yourself** are stored locally on your device and are never uploaded anywhere.
+- **Older lists are removed when the sources change.** When an update moves a category to a new source, Clint Browser turns the old categories off, deletes the old downloaded lists and the blocking data compiled from them, and shows you a one-time message about it. Nothing is downloaded again until you turn a category on and apply it.
 - You can review exactly which sources are used in `Attribution.md` in the app's repository.
 
 ---
@@ -332,9 +345,9 @@ User scripts are pieces of JavaScript you can install to change how pages look o
 - **Script storage is local.** Script code, its enabled state, and matching rules are stored on your device using SQLite. They are never uploaded or synced anywhere by Clint Browser.
 - **Installing from a URL fetches that URL.** If you add a script by pasting a link, Clint Browser downloads the script's source directly from that URL, sending the site's cookies (if any) and a standard browser user agent, the same as visiting the page normally. A script's declared dependencies (`@require` and `@resource` files) are fetched the same way from their own URLs.
 - **Checking for updates repeats that fetch.** If a script was installed from a URL, checking for updates contacts that same URL again to see if the source has changed.
-- **Scripts can store their own local values.** Scripts that use `GM.setValue` or `GM.getValue` have their data stored locally on your device, scoped to that script. This data is never transmitted anywhere by Clint Browser.
-- **Scripts can make their own network requests.** A script that uses `GM.xmlHttpRequest` can request any URL it's written to request, including across origins. This request is made directly by the script's own code, not by Clint Browser, so what data it sends and where it goes depends entirely on that script.
-- **Scripts can request notification access.** If a script uses `GM.notification`, Android's normal notification permission prompt applies the same way it would for a website.
+- **Scripts can store their own local values.** Scripts that use `GM.setValue` or `GM.getValue` have their data stored locally on your device, scoped to that script, and deleting the script deletes its values. This data is never transmitted anywhere by Clint Browser.
+- **Scripts can make their own network requests.** A script that uses `GM.xmlHttpRequest` can request any URL it's written to request, including across origins. If the script lists `@connect` hosts, it can only reach those hosts and the page's own site. This request is made directly by the script's own code, not by Clint Browser, so what data it sends and where it goes depends entirely on that script.
+- **Scripts can request notification access.** If a script uses `GM.notification`, Android's normal notification permission prompt applies the same way it would for a website. Clipboard reads by a script go through the site's clipboard permission.
 - **Scripts run with page level access.** Once installed and matched to a site, a script can read and modify the content of the pages it runs on. The developer does not review or vet the scripts you install, so only install scripts from sources you trust.
 
 ---
@@ -343,11 +356,35 @@ User scripts are pieces of JavaScript you can install to change how pages look o
 
 Shortcuts let you add a website to your home screen. Here's how they handle your data:
 
-- **Shortcut data is local.** A shortcut's name, URL, icon, frameless setting, and the profile it opens in are stored on your device. They are never uploaded or synced anywhere by Clint Browser.
+- **Shortcut data is local.** A shortcut's name, URL, icon, frameless setting, profile, folder, custom settings, and how often and when you last opened it are stored on your device. They are never uploaded or synced anywhere by Clint Browser.
 - **Shortcut icons may be fetched in high resolution.** When you add a shortcut, Clint Browser looks for a sharper icon as described in the Favicons section above.
+- **Shortcuts can use the website's app details.** When you create a shortcut, Clint Browser uses the website's web app manifest, which the page already offers to your browser, to pick the site's name, best icon, theme color, and share address. If you set your own icon, it's stored on your device and nothing about it is uploaded.
+- **Custom settings stay with the shortcut.** Settings such as a custom user agent, website theme, text size, screen orientation, or separate notifications apply only while that shortcut is open. The website sees a custom user agent the same way it sees any other.
+- **Require unlock and Block screenshots work on your device.** Require unlock uses the same Android check as App lock, and Clint Browser only receives a yes or no.
+- **Share to a shortcut.** Shortcuts appear as targets in Android's share sheet. When you pick one, the text or link you shared is placed in the shortcut's share address and opened in that shortcut, so that website receives it. Nothing is sent until you pick the shortcut.
+- **Shortcuts in your launcher and share sheet.** Your most used shortcuts, along with New tab and New incognito tab, are shown to Android so your launcher can list them when you long press the Clint icon, and so the share sheet can offer them. Your launcher and Android handle them from there.
 - **The home screen icon belongs to your launcher.** Clint Browser asks Android to place the icon, and your launcher handles it from there.
 - **Opening a shortcut loads the website.** It connects to the site the same way visiting the page normally would.
 - **Deleting a shortcut removes its data from the app.** Its icon may stay on your home screen until you remove it yourself.
+
+---
+
+## Home Screen Widgets
+
+Clint Browser offers widgets for your home screen: a search bar, a search bar with actions, bookmarks, downloads, quick actions, recent pages, and shortcuts.
+
+- **Widgets are built on your device.** They show information Clint Browser already keeps locally, such as your bookmarks, homepage favorites, recent history, active downloads, and shortcuts. Nothing is uploaded or sent anywhere to fill a widget.
+- **Your launcher shows them.** Android and your launcher draw widgets on your home screen, so anyone who can see your home screen can see what they show, like page titles or file names. Only add widgets you're comfortable showing there.
+- **Each widget remembers its own settings.** A bookmarks widget remembers which folder or favorites it shows and whether it's a list or a grid. These choices are stored on your device.
+- **Icons in widgets** come from the favicons Clint Browser has already saved, or are looked up as described in the Favicons section above.
+- **Incognito and parental controls.** Incognito tabs never appear in widgets. The recent pages widget stays empty while parental controls lock History.
+- **The search bar widgets** open Clint Browser with what you type, and voice search uses the microphone only after you tap it, as described under App Permissions.
+
+---
+
+## App Icon
+
+You can choose a different icon for Clint Browser in the look and feel settings. Your choice is stored on your device, and Android and your launcher handle how the icon is shown.
 
 ---
 
@@ -428,7 +465,7 @@ No permission is used for tracking or data collection.
 
 ## Data Retention and Deletion
 
-Since no personal data is collected by the developer, there is nothing to delete on our servers. All local data (history, bookmarks, downloads, recently closed tabs, recent Find in page searches, Website Theme choices, parental controls settings, etc.) is stored on your device. You can delete any or all of it at any time through the app’s settings, with Delete browsing data, by turning on Clear data on exit, or by clearing the app’s storage in your device settings.
+Since no personal data is collected by the developer, there is nothing to delete on our servers. All local data (history, bookmarks, downloads, shortcuts and their custom settings, widget settings, recently closed tabs, recent Find in page searches, Website Theme choices, parental controls settings, etc.) is stored on your device. You can delete any or all of it at any time through the app’s settings, with Delete browsing data, by turning on Clear data on exit, or by clearing the app’s storage in your device settings.
 
 ---
 
@@ -442,7 +479,7 @@ Clint Browser does not knowingly collect any personal information from anyone, i
 
 Clint Browser does not include analytics, advertising, or tracking SDKs.
 
-However, the search engine or services you choose (such as DuckDuckGo, Brave Search, Ecosia, Google, or a custom one you configure) may collect data according to their own privacy policies. Clint Browser has no control over those services. Additionally, the search suggestions feature uses DuckDuckGo's or Google's public suggestion API, or a custom one you configure, depending on which provider you've selected, and the favicon fallback feature uses DuckDuckGo's public API, while high-resolution icons may also use Google's favicon service, as described above. Any user scripts you install can also communicate with third party services on their own, as described in the User Scripts section above. If you set a custom homepage, that website is also a third party and is subject to its own privacy policy. Page Translation downloads its language and engine files from Mozilla, as described in the Page Translation section above, and those requests are subject to Mozilla's privacy policy. MEGA downloads contact MEGA's servers, as described in the MEGA Downloads section above. If you choose a third-party download manager, it receives the link, cookies, User-Agent, and Referer for each download you send it, as described in the Downloads section above, and that app has its own privacy policy. Apps that open links in Clint Browser through Custom Tabs know which link they sent. On YouTube pages, Media Capture can pass the page link to the YTDLnis app, which has its own privacy policy.
+However, the search engine or services you choose (such as DuckDuckGo, Brave Search, Ecosia, Google, or a custom one you configure) may collect data according to their own privacy policies. Clint Browser has no control over those services. Additionally, the search suggestions feature uses DuckDuckGo's or Google's public suggestion API, or a custom one you configure, depending on which provider you've selected, and the favicon fallback feature uses DuckDuckGo's public API, while high-resolution icons may also use Google's favicon service, as described above. Any user scripts you install can also communicate with third party services on their own, as described in the User Scripts section above. If you set a custom homepage, that website is also a third party and is subject to its own privacy policy. Page Translation downloads its language and engine files from Mozilla, as described in the Page Translation section above, and those requests are subject to Mozilla's privacy policy. MEGA downloads contact MEGA's servers, as described in the MEGA Downloads section above. If you tap Play with Lucky, the Lucky app receives the video's link, cookies, and headers, as described in the Play with Lucky section above, and it has its own privacy policy. If you choose a third-party download manager, it receives the link, cookies, User-Agent, and Referer for each download you send it, as described in the Downloads section above, and that app has its own privacy policy. Apps that open links in Clint Browser through Custom Tabs know which link they sent. On YouTube pages, Media Capture can pass the page link to the YTDLnis app, which has its own privacy policy.
 
 ---
 

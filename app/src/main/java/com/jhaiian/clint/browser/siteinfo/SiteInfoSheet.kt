@@ -1,12 +1,12 @@
 package com.jhaiian.clint.browser.siteinfo
 
+import com.jhaiian.clint.ui.ClintDropdownMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,14 +46,12 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,8 +78,8 @@ import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
 import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.ClintSheetWindowInsets
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
-import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.rememberClintFavicon
+import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.rememberSheetFlingConnection
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import java.text.DateFormat
@@ -103,15 +101,14 @@ internal data class SiteInfoRequest(
     val isCertificateException: Boolean,
     val certificate: SiteInfoCertificate?,
     val permissions: List<SiteInfoPermission>,
-    val canManageCookies: Boolean
+    val canManageCookies: Boolean,
+    val isIncognito: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SiteInfoSheet(
     request: SiteInfoRequest,
-    hideStatusBar: Boolean,
-    hideSystemNavigation: Boolean,
     onPermissionChange: (type: String, state: String?) -> Unit,
     onResetPermissions: () -> Unit,
     onCookiesClick: () -> Unit,
@@ -120,7 +117,7 @@ internal fun SiteInfoSheet(
 ) {
     val colors = LocalClintColors.current
     val configuration = LocalConfiguration.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberClintSheetState()
     val maxSheetHeight = (configuration.screenHeightDp.dp * 0.85f).coerceAtLeast(320.dp)
 
     ModalBottomSheet(
@@ -130,7 +127,7 @@ internal fun SiteInfoSheet(
         containerColor = colors.popupBackground,
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
     ) {
-        ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
+        ClintDialogStatusBarEffect()
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
@@ -173,7 +170,7 @@ internal fun SiteInfoSheet(
 @Composable
 private fun SiteInfoHeader(request: SiteInfoRequest) {
     val colors = LocalClintColors.current
-    val favicon = rememberClintFavicon(request.url)
+    val favicon = rememberClintFavicon(request.url, incognito = request.isIncognito)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Box(
             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.dialogSectionBackground),
@@ -412,12 +409,9 @@ private fun PermissionRow(permission: SiteInfoPermission, onPermissionChange: (t
                 )
             }
         }
-        DropdownMenu(
+        ClintDropdownMenu(
             expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            shape = PopupShape,
-            containerColor = colors.popupBackground,
-            border = BorderStroke(1.dp, colors.popupStroke)
+            onDismissRequest = { menuOpen = false }
         ) {
             ListMenuItem(Icons.Filled.Check, stringResource(R.string.site_permission_always_allow), checked = allowed) {
                 menuOpen = false

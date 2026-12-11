@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.media
 
+import android.content.Intent
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,15 @@ object BackgroundPlayback {
     @Volatile
     var commandHandler: ((Command) -> Unit)? = null
 
-    fun isEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(PREF_ENABLED, DEFAULT_ENABLED)
+    @Volatile
+    var contentIntentResolver: ((String) -> Intent?)? = null
+
+    fun contentIntentFor(tabId: String): Intent? = contentIntentResolver?.invoke(tabId)
+
+    @Volatile
+    var override: Boolean? = null
+
+    fun isEnabled(prefs: SharedPreferences): Boolean = override ?: prefs.getBoolean(PREF_ENABLED, DEFAULT_ENABLED)
 
     fun publish(session: Session) {
         state.value = session

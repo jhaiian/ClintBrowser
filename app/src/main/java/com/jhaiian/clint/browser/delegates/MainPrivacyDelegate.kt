@@ -1,12 +1,12 @@
 package com.jhaiian.clint.browser.delegates
 
 import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.webview.loadJsAsset
 import com.jhaiian.clint.privacy.PrivacyPrefs
 import com.jhaiian.clint.tabs.BrowserTab
+import com.jhaiian.clint.browser.webview.PageScriptGuard
 
 private val privacyScriptHandlers = HashMap<String, List<ScriptHandler>>()
 
@@ -21,7 +21,7 @@ internal fun MainActivity.addPrivacyScripts(tab: BrowserTab) {
     if (prefs.getBoolean(PrivacyPrefs.WEBRTC_PROTECTION, PrivacyPrefs.DEFAULT_WEBRTC_PROTECTION)) scripts.add("webrtc_protection.js")
     if (scripts.isEmpty()) return
     privacyScriptHandlers[tab.id] = scripts.map {
-        WebViewCompat.addDocumentStartJavaScript(tab.webView, loadJsAsset(it), setOf("*"))
+        PageScriptGuard.add(tab.webView, loadJsAsset(it), setOf("*"))
     }
 }
 

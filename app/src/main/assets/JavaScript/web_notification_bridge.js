@@ -9,8 +9,7 @@
         ClintNotificationBridge.postNotification(
             String(title || ''),
             String(options.body || ''),
-            String(options.tag || ''),
-            String(window.location.hostname || '')
+            String(options.tag || '')
         );
     }
     ClintNotification.prototype.close = function() {};
@@ -28,7 +27,7 @@
                 if (typeof callback === 'function') callback(result);
                 resolve(result);
             };
-            ClintNotificationBridge.requestPermission(id, String(window.location.hostname || ''));
+            ClintNotificationBridge.requestPermission(id);
         });
     };
     window._ClintResolvePermission = function(id, result) {

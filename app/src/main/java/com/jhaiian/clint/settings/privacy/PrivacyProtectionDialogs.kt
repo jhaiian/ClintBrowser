@@ -1,11 +1,9 @@
 package com.jhaiian.clint.settings.privacy
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +18,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.privacy.PrivacyPrefs
 import com.jhaiian.clint.settings.common.SettingsPickerOptionBottomSpacing
 import com.jhaiian.clint.settings.common.SettingsPickerOptionContentPadding
-import com.jhaiian.clint.setup.SelectableCard
+import com.jhaiian.clint.ui.SelectableCard
 import com.jhaiian.clint.ui.ClintCheckbox
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.ClintRadioButton
@@ -46,8 +44,6 @@ internal fun PrivacyChoiceDialog(
     values: List<Int>,
     labelFor: (Int) -> Int,
     current: Int,
-    hideStatusBar: Boolean,
-    hideSystemNavigation: Boolean,
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -56,16 +52,11 @@ internal fun PrivacyChoiceDialog(
 
     ClintDialog(
         title = title,
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(android.R.string.cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
-                TextButton(onClick = { onConfirm(selected) }) {
-                    Text(stringResource(android.R.string.ok), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), onClick = onDismiss)
+                ClintDialogButton(stringResource(R.string.action_ok)) { onConfirm(selected) }
             }
         }
     ) {
@@ -93,12 +84,9 @@ internal fun ClearOnExitDialog(
     cookies: Boolean,
     cache: Boolean,
     tabs: Boolean,
-    hideStatusBar: Boolean,
-    hideSystemNavigation: Boolean,
     onConfirm: (history: Boolean, cookies: Boolean, cache: Boolean, tabs: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val colors = LocalClintColors.current
     var historyChecked by remember(history) { mutableStateOf(history) }
     var cookiesChecked by remember(cookies) { mutableStateOf(cookies) }
     var cacheChecked by remember(cache) { mutableStateOf(cache) }
@@ -106,16 +94,11 @@ internal fun ClearOnExitDialog(
 
     ClintDialog(
         title = stringResource(R.string.clear_on_exit_items_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(android.R.string.cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
-                TextButton(onClick = { onConfirm(historyChecked, cookiesChecked, cacheChecked, tabsChecked) }) {
-                    Text(stringResource(android.R.string.ok), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), onClick = onDismiss)
+                ClintDialogButton(stringResource(R.string.action_ok)) { onConfirm(historyChecked, cookiesChecked, cacheChecked, tabsChecked) }
             }
         }
     ) {

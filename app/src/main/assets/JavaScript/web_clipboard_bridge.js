@@ -8,22 +8,22 @@
     function requestRead() {
         var id = 'c' + String(++_seq);
         return new Promise(function(resolve, reject) {
-            _pending[id] = function(result) {
+            _pending[id] = function(result, text) {
                 delete _pending[id];
                 if (result === 'granted') {
-                    resolve(ClintClipboardBridge.readClipboardText());
+                    resolve(String(text || ''));
                 } else {
                     reject(new DOMException('Clipboard read permission denied', 'NotAllowedError'));
                 }
             };
-            ClintClipboardBridge.requestPermission(id, String(window.location.hostname || ''));
+            ClintClipboardBridge.readText(id);
         });
     }
 
     var prevResolve = window._ClintResolvePermission;
-    window._ClintResolvePermission = function(id, result) {
+    window._ClintResolvePermission = function(id, result, text) {
         var cb = _pending[String(id)];
-        if (cb) { cb(result); return; }
+        if (cb) { cb(result, text); return; }
         if (typeof prevResolve === 'function') prevResolve(id, result);
     };
 

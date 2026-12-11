@@ -7,7 +7,6 @@ import com.jhaiian.clint.browser.webview.*
 import com.jhaiian.clint.browser.MainActivity
 
 import android.annotation.SuppressLint
-import android.content.SharedPreferences
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -19,19 +18,36 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.downloads.DownloadFilenameResolver
-import com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_ENABLED_PREF
 import com.jhaiian.clint.mediacapture.MediaCaptureDetector
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.mediacapture.MediaScanBridge
 import com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration
 import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.profiles.WebProfiles
+import com.jhaiian.clint.userscripts.UserScriptBridge
 import com.jhaiian.clint.userscripts.UserScriptEngine
-import com.jhaiian.clint.util.registeredDomain
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.jhaiian.clint.util.get
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import com.jhaiian.clint.browser.desktop.DesktopMode
+import com.jhaiian.clint.browser.home.CLINT_HOME_URL
+import com.jhaiian.clint.browser.home.HOMEPAGE_CLINT
+import com.jhaiian.clint.browser.home.HOMEPAGE_CUSTOM
+import com.jhaiian.clint.browser.home.HOMEPAGE_SEARCH_ENGINE
+import com.jhaiian.clint.browser.home.PREF_HOMEPAGE
+import com.jhaiian.clint.browser.home.PREF_HOMEPAGE_CUSTOM_URL
+import com.jhaiian.clint.browser.home.normalizeCustomHomepageUrl
+import com.jhaiian.clint.browser.searchEngineFor
+import com.jhaiian.clint.browser.searchHomeUrlFor
+import com.jhaiian.clint.browser.searchQueryUrlFor
+import com.jhaiian.clint.browser.video.VideoTakeoverBridge
+import com.jhaiian.clint.browser.webview.PageScriptGuard
+import com.jhaiian.clint.browser.webview.WebAccessibility
+import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String = WebProfiles.DEFAULT_ID): WebView {
+internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String = WebProfiles.DEFAULT_ID): ClintWebView {
     val webFollowsAppTheme = resolveWebThemeFollow(null, isIncognito)
     val webView = ClintWebView(WebAppearance.trackedContentContext(this, prefs, webFollowsAppTheme))
     webView.incognitoTab = isIncognito
@@ -47,8 +63,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     settings.displayZoomControls = false
     settings.loadWithOverviewMode = true
     settings.useWideViewPort = true
-    val dataSaverEnabled = DataSaverMode.isActive(prefs)
-    settings.mediaPlaybackRequiresUserGesture = dataSaverEnabled && prefs.getBoolean("data_saver_disable_autoplay", true)
+    settings.mediaPlaybackRequiresUserGesture = DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_AUTOPLAY)
     settings.allowFileAccess = false
     settings.allowContentAccess = false
     settings.safeBrowsingEnabled = false
@@ -66,12 +81,12 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     }
     ClintAutofill.apply(webView, isIncognito, prefs.getBoolean(ClintAutofill.PREF_AUTOFILL_ENABLED, ClintAutofill.DEFAULT_AUTOFILL_ENABLED))
     webView.addJavascriptInterface(NestedScrollBridge(), "NestedScrollBridge")
-    webView.addJavascriptInterface(com.jhaiian.clint.browser.video.VideoTakeoverBridge(this, webView), "ClintVideoBridge")
+    webView.addJavascriptInterface(VideoTakeoverBridge(this, webView), "ClintVideoBridge")
     webView.addJavascriptInterface(CanvasTouchBridge(), "CanvasTouchBridge")
     webView.addJavascriptInterface(BottomNavBridge(), "BottomNavBridge")
     webView.addJavascriptInterface(NotificationBridge(webView), "ClintNotificationBridge")
     webView.addJavascriptInterface(ClipboardBridge(webView), "ClintClipboardBridge")
-    webView.addJavascriptInterface(UserScriptBridge(webView), "ClintUserScriptBridge")
+    webView.addJavascriptInterface(UserScriptBridge(this, webView), "ClintUserScriptBridge")
     webView.addJavascriptInterface(BlobDownloadBridge(), "BlobDownloadBridge")
     webView.addJavascriptInterface(SelectPickerBridge(webView), "SelectPickerBridge")
     webView.addJavascriptInterface(DateTimePickerBridge(this, webView), "DateTimePickerBridge")
@@ -116,27 +131,32 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         val filename = DownloadFilenameResolver.resolve(url, contentDisposition, mimetype)
         val referer = webView.url ?: ""
         val cookies = WebProfiles.cookieFor(WebProfiles.profileOf(webView), url)
-        val session = refreshLinkSession
-        if (session != null && tabManager.activeTab?.isRefreshLinkTab == true && isRelatedToSession(url, referer, session)) {
-            showRefreshLinkDownloadDialog(url, filename, userAgent, referer, cookies, session)
+        val addNew = { showDownloadDialog(url, filename, userAgent, referer, cookies) }
+        val target = refreshLinkTargetFor(url, referer)
+        if (target == null) {
+            addNew()
         } else {
-            showDownloadDialog(url, filename, userAgent, referer, cookies)
+            offerRefreshLinkUpdate(
+                target,
+                onUpdate = { ClintDownloadManager.updateDownloadUrl(target.downloadId, url, referer, cookies, referer) },
+                onAddNew = addNew
+            )
         }
     }
     WebAppearance.applyDarkMode(webView.settings, prefs, webFollowsAppTheme)
-    setupImageLongPress(webView)
-    com.jhaiian.clint.browser.webview.WebAccessibility.apply(this, webView)
+    setupLinkLongPress(webView)
+    WebAccessibility.apply(this, webView)
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("link_touch_tracker.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("image_hit_test.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("blob_url_keeper.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("web_notification_bridge.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("web_clipboard_bridge.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("select_picker.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("date_time_picker.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("color_picker.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset("fullscreen_popup_guard.js"), setOf("*"))
-        WebViewCompat.addDocumentStartJavaScript(webView, loadJsAsset(MediaScanBridge.ASSET), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("link_touch_tracker.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("image_hit_test.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("blob_url_keeper.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("web_notification_bridge.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("web_clipboard_bridge.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("select_picker.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("date_time_picker.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("color_picker.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("fullscreen_popup_guard.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset(MediaScanBridge.ASSET), setOf("*"))
     }
     return webView
 }
@@ -146,10 +166,10 @@ internal fun MainActivity.installServiceWorkerMediaCapture() {
         !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
     ) return
     ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-        override fun shouldInterceptRequest(request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
             val tabId = runCatching { tabManager.activeTab?.id }.getOrNull()
             val pageUrl = tabId?.let { MediaCaptureStore.pageUrlFor(it) }
-            if (prefs.getBoolean(MEDIA_CAPTURE_ENABLED_PREF, true) && tabId != null) {
+            if (prefs[MediaCapturePrefs.ENABLED] && tabId != null) {
                 MediaCaptureDetector.onRequestObserved(tabId, pageUrl, request)
             }
             return QuiverGuardWebIntegration.shouldInterceptServiceWorkerRequest(
@@ -160,7 +180,7 @@ internal fun MainActivity.installServiceWorkerMediaCapture() {
 }
 
 internal fun MainActivity.buildDesktopHeaders(): Map<String, String>? {
-    if (!isDesktopMode) return null
+    if (!desktopMode.enabled) return null
     val defaultUA = WebSettings.getDefaultUserAgent(this)
     val majorVersion = Regex("Chrome/(\\d+)").find(defaultUA)?.groupValues?.get(1) ?: "134"
     val secChUa = "\"Chromium\";v=\"" + majorVersion + "\", \"Not-A.Brand\";v=\"24\", \"Google Chrome\";v=\"" + majorVersion + "\""
@@ -176,35 +196,39 @@ internal fun MainActivity.loadDataSaverJs(filename: String): String =
         loadJsAsset(filename) + "\n})();"
 
 internal fun MainActivity.isSaveDataActive(url: String? = null): Boolean =
-    DataSaverMode.isActive(prefs) && prefs.getBoolean("data_saver_send_header", true) &&
+    DataSaverMode.isActive(prefs, DataSaverMode.SEND_HEADER) &&
         !DataSaverSiteException.isExceptedUrl(this, url)
 
 internal fun MainActivity.applyDataSaverSiteState(tab: BrowserTab, url: String) {
     if (!url.startsWith("http://") && !url.startsWith("https://")) return
     val active = DataSaverMode.isActive(prefs) && !DataSaverSiteException.isExceptedUrl(this, url)
-    tab.webView.settings.mediaPlaybackRequiresUserGesture = active && prefs.getBoolean("data_saver_disable_autoplay", true)
+    tab.webView.settings.mediaPlaybackRequiresUserGesture = active && prefs[DataSaverMode.DISABLE_AUTOPLAY]
+}
+
+internal fun MainActivity.refreshDataSaverSiteState() {
+    tabManager.tabs.forEach { tab -> tab.webView.url?.let { applyDataSaverSiteState(tab, it) } }
 }
 
 internal fun MainActivity.isDataSaverBlockActive(): Boolean =
-    DataSaverMode.isActive(prefs) && prefs.getBoolean("data_saver_block_preload", true)
+    DataSaverMode.isActive(prefs, DataSaverMode.BLOCK_PRELOAD)
 
 internal fun MainActivity.isDataSaverVideoBlockActive(): Boolean =
-    DataSaverMode.isActive(prefs) && prefs.getBoolean("data_saver_block_video", false)
+    DataSaverMode.isActive(prefs, DataSaverMode.BLOCK_VIDEO)
 
 internal fun MainActivity.isDataSaverScriptBlockActive(): Boolean =
-    DataSaverMode.isActive(prefs) && prefs.getBoolean("data_saver_block_scripts", false)
+    DataSaverMode.isActive(prefs, DataSaverMode.BLOCK_SCRIPTS)
 
 internal fun MainActivity.addDataSaverMediaScript(tab: BrowserTab) {
     removeDataSaverMediaScript(tab)
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
     if (isDataSaverBlockActive()) {
-        dataSaverMediaScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadDataSaverJs("data_saver_media.js"), setOf("*"))
+        dataSaverMediaScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadDataSaverJs("data_saver_media.js"), setOf("*"))
     }
     if (isDataSaverVideoBlockActive()) {
-        dataSaverVideoScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadDataSaverJs("block_video.js"), setOf("*"))
+        dataSaverVideoScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadDataSaverJs("block_video.js"), setOf("*"))
     }
     if (isDataSaverScriptBlockActive()) {
-        dataSaverScriptBlockHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadDataSaverJs("block_scripts.js"), setOf("*"))
+        dataSaverScriptBlockHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadDataSaverJs("block_scripts.js"), setOf("*"))
     }
 }
 
@@ -231,7 +255,7 @@ internal fun MainActivity.addDoNotTrackScript(tab: BrowserTab) {
     addPrivacyScripts(tab)
     if (!isDoNotTrackActive()) return
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    doNotTrackScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadJsAsset("do_not_track.js"), setOf("*"))
+    doNotTrackScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadJsAsset("do_not_track.js"), setOf("*"))
 }
 
 internal fun MainActivity.removeDoNotTrackScript(tab: BrowserTab) {
@@ -259,7 +283,7 @@ internal fun MainActivity.addSaveDataScript(tab: BrowserTab) {
     removeSaveDataScript(tab)
     if (!isSaveDataActive()) return
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    saveDataScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadDataSaverJs("save_data.js"), setOf("*"))
+    saveDataScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadDataSaverJs("save_data.js"), setOf("*"))
 }
 
 internal fun MainActivity.removeSaveDataScript(tab: BrowserTab) {
@@ -270,7 +294,7 @@ internal fun MainActivity.buildUserAgent(): String {
     val defaultUA = WebSettings.getDefaultUserAgent(this)
     val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUA)?.groupValues?.get(1) ?: "134.0.0.0"
     return when {
-        isDesktopMode ->
+        desktopMode.enabled ->
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeVersion + " Safari/537.36"
         prefs.getBoolean("custom_user_agent", true) -> GenericUserAgent.mobile(defaultUA)
         else ->
@@ -279,7 +303,7 @@ internal fun MainActivity.buildUserAgent(): String {
 }
 
 internal fun MainActivity.applyWebAccessibilityToAllTabs() {
-    com.jhaiian.clint.browser.webview.WebAccessibility.applyAll(this, tabManager.tabs.map { it.webView })
+    WebAccessibility.applyAll(this, tabManager.tabs.map { it.webView })
 }
 
 internal fun MainActivity.applyWebDarkModeToAllTabs() {
@@ -292,8 +316,8 @@ internal fun MainActivity.applyWebDarkModeToAllTabs() {
 internal fun MainActivity.addAutoplayScript(tab: BrowserTab) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
     removeAutoplayScript(tab)
-    if (!DataSaverMode.isActive(prefs) || !prefs.getBoolean("data_saver_disable_autoplay", true)) return
-    autoplayScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadDataSaverJs("disable_autoplay.js"), setOf("*"))
+    if (!DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_AUTOPLAY)) return
+    autoplayScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadDataSaverJs("disable_autoplay.js"), setOf("*"))
 }
 
 internal fun MainActivity.removeAutoplayScript(tab: BrowserTab) {
@@ -301,8 +325,7 @@ internal fun MainActivity.removeAutoplayScript(tab: BrowserTab) {
 }
 
 internal fun MainActivity.applyDataSaverSettings() {
-    val dataSaverEnabled = DataSaverMode.isActive(prefs)
-    val disableAutoplay = dataSaverEnabled && prefs.getBoolean("data_saver_disable_autoplay", true)
+    val disableAutoplay = DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_AUTOPLAY)
     tabManager.tabs.forEach { tab ->
         val excepted = DataSaverSiteException.isExceptedUrl(this, tab.webView.url)
         tab.webView.settings.mediaPlaybackRequiresUserGesture = disableAutoplay && !excepted
@@ -335,7 +358,7 @@ internal fun MainActivity.applyAutofillSettings() {
 
 internal fun MainActivity.applyUserAgentMetadata(webView: WebView) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
-    if (isDesktopMode) {
+    if (desktopMode.enabled) {
         val defaultUA = WebSettings.getDefaultUserAgent(this)
         val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUA)?.groupValues?.get(1) ?: "134.0.0.0"
         val majorVersion = chromeVersion.substringBefore(".")
@@ -371,7 +394,7 @@ internal fun MainActivity.applyUserAgentMetadata(webView: WebView) {
 internal fun MainActivity.applyUserAgent() {
     val ua = buildUserAgent()
     tabManager.tabs.forEach {
-        it.webView.settings.userAgentString = ua
+        it.webView.settings.userAgentString = it.webView.customUserAgent ?: ua
         applyUserAgentMetadata(it.webView)
     }
     tabManager.activeTab?.webView?.reload()
@@ -380,50 +403,46 @@ internal fun MainActivity.applyUserAgent() {
 internal fun MainActivity.addDesktopScript(tab: BrowserTab) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
     removeDesktopScript(tab)
-    desktopScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, loadJsAsset("desktop_mode.js"), setOf("*"))
+    desktopScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, loadJsAsset("desktop_mode.js"), setOf("*"))
 }
 
 internal fun MainActivity.removeDesktopScript(tab: BrowserTab) {
     desktopScriptHandlers.remove(tab.id)?.remove()
 }
 
-internal fun MainActivity.isDesktopModeSaveStateEnabled(): Boolean =
-    prefs.getString(
-        com.jhaiian.clint.settings.desktopmode.DesktopModeActivity.PREF_DESKTOP_MODE_SAVE_STATE,
-        com.jhaiian.clint.settings.desktopmode.DesktopModeActivity.VALUE_SAVE_STATE
-    ) == com.jhaiian.clint.settings.desktopmode.DesktopModeActivity.VALUE_SAVE_STATE
-
 internal fun MainActivity.applyDesktopModeToTabs() {
     val ua = buildUserAgent()
     tabManager.tabs.forEach { tab ->
-        tab.webView.settings.userAgentString = ua
+        tab.webView.settings.userAgentString = tab.webView.customUserAgent ?: ua
         applyUserAgentMetadata(tab.webView)
-        if (isDesktopMode) addDesktopScript(tab) else removeDesktopScript(tab)
+        if (desktopMode.enabled) addDesktopScript(tab) else removeDesktopScript(tab)
     }
 }
 
 internal fun MainActivity.syncDesktopModeForUrl(url: String): Boolean {
-    if (!url.startsWith("http") || com.jhaiian.clint.browser.home.isClintHomeUrl(url)) return false
-    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
-    val shouldSaveState = isDesktopModeSaveStateEnabled()
-    val domain = com.jhaiian.clint.util.registeredDomain(host)
-    val optedOut = tabManager.activeTab?.isIncognito == true && domain in desktopModeOptOutDomains
-    val isSaved = shouldSaveState && !optedOut &&
-        com.jhaiian.clint.settings.sitepermissions.SitePermissionManager.getState(
-            this, host, com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase.TYPE_DESKTOP_MODE
-        ) != null
-    val lockedHost = desktopModeHost
-    val enable = when {
-        isSaved -> true
-        !isDesktopMode -> false
-        !shouldSaveState || lockedHost == null || lockedHost == com.jhaiian.clint.browser.home.CLINT_HOME_HOST -> true
-        else -> com.jhaiian.clint.util.registeredDomain(lockedHost) == domain
-    }
-    desktopModeHost = if (enable) host else null
-    if (enable == isDesktopMode) return false
-    isDesktopMode = enable
+    if (!desktopMode.settleFor(url, tabManager.activeTab?.isIncognito == true)) return false
     applyDesktopModeToTabs()
     return true
+}
+
+internal fun MainActivity.onDesktopPageStarted(url: String) {
+    if (DesktopMode.webHostOf(url) == null || desktopMode.releaseReload(url)) return
+    if (!syncDesktopModeForUrl(url)) return
+    val wv = tabManager.activeTab?.webView ?: return
+    val headers = buildDesktopHeaders()
+    if (headers == null) {
+        wv.reload()
+        return
+    }
+    desktopMode.holdReload(url)
+    wv.loadUrl(url, headers)
+}
+
+internal fun MainActivity.toggleDesktopMode() {
+    val tab = tabManager.activeTab
+    desktopMode.toggle(tab?.webView?.url, tab?.isIncognito == true)
+    applyDesktopModeToTabs()
+    reloadActiveTabWithHeaders()
 }
 
 internal fun MainActivity.addUserScripts(tab: BrowserTab) {
@@ -443,47 +462,24 @@ internal fun MainActivity.applyUserScripts() {
 }
 
 internal fun MainActivity.getHomepageUrl(incognito: Boolean = tabManager.activeTab?.isIncognito == true): String {
-    val homepage = prefs.getString(com.jhaiian.clint.browser.home.PREF_HOMEPAGE, com.jhaiian.clint.browser.home.HOMEPAGE_CLINT)
+    val homepage = prefs.getString(PREF_HOMEPAGE, HOMEPAGE_CLINT)
     return when (homepage) {
-        com.jhaiian.clint.browser.home.HOMEPAGE_SEARCH_ENGINE -> getSearchEngineHomeUrl(incognito)
-        com.jhaiian.clint.browser.home.HOMEPAGE_CUSTOM -> com.jhaiian.clint.browser.home.normalizeCustomHomepageUrl(
-            prefs.getString(com.jhaiian.clint.browser.home.PREF_HOMEPAGE_CUSTOM_URL, "") ?: ""
-        ) ?: com.jhaiian.clint.browser.home.CLINT_HOME_URL
-        else -> com.jhaiian.clint.browser.home.CLINT_HOME_URL
+        HOMEPAGE_SEARCH_ENGINE -> getSearchEngineHomeUrl(incognito)
+        HOMEPAGE_CUSTOM -> normalizeCustomHomepageUrl(
+            prefs.getString(PREF_HOMEPAGE_CUSTOM_URL, "") ?: ""
+        ) ?: CLINT_HOME_URL
+        else -> CLINT_HOME_URL
     }
 }
 
 internal fun MainActivity.getSearchEngineHomeUrl(incognito: Boolean = tabManager.activeTab?.isIncognito == true): String =
-    com.jhaiian.clint.browser.searchHomeUrlFor(prefs, com.jhaiian.clint.browser.searchEngineFor(prefs, incognito))
+    searchHomeUrlFor(prefs, searchEngineFor(prefs, incognito))
 
 internal fun MainActivity.getSearchQueryUrl(
     query: String,
     incognito: Boolean = tabManager.activeTab?.isIncognito == true,
-    engine: String = com.jhaiian.clint.browser.searchEngineFor(prefs, incognito)
-): String = com.jhaiian.clint.browser.searchQueryUrlFor(prefs, engine, android.net.Uri.encode(query))
-
-internal fun isRelatedToSession(
-    downloadUrl: String,
-    pageUrl: String,
-    session: MainActivity.RefreshLinkSession
-): Boolean {
-    val originalDownloadDomain = session.originalUrl.toHttpUrlOrNull()?.host
-        ?.let { registeredDomain(it) }
-    val originalRefererDomain = session.originalReferer.toHttpUrlOrNull()?.host
-        ?.let { registeredDomain(it) }
-    val originalPageDomain = session.pageUrl.toHttpUrlOrNull()?.host
-        ?.let { registeredDomain(it) }
-
-    if (originalDownloadDomain == null && originalRefererDomain == null && originalPageDomain == null) return true
-
-    val newDownloadDomain = downloadUrl.toHttpUrlOrNull()?.host
-        ?.let { registeredDomain(it) }
-    val newPageDomain = pageUrl.toHttpUrlOrNull()?.host
-        ?.let { registeredDomain(it) }
-
-    val originalDomains = setOfNotNull(originalDownloadDomain, originalRefererDomain, originalPageDomain)
-    return newDownloadDomain in originalDomains || newPageDomain in originalDomains
-}
+    engine: String = searchEngineFor(prefs, incognito)
+): String = searchQueryUrlFor(prefs, engine, Uri.encode(query))
 
 internal fun MainActivity.prepareCacheForNavigation(tab: BrowserTab, url: String?) {
     DataSaverCacheMode.prepare(applicationContext, prefs, tab.webView, url, tab.isIncognito)

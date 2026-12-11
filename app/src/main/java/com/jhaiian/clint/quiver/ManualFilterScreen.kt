@@ -1,4 +1,7 @@
 package com.jhaiian.clint.quiver
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
+import com.jhaiian.clint.ui.listscreen.SelectionState
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
@@ -14,7 +17,6 @@ import com.jhaiian.clint.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +40,6 @@ import com.jhaiian.clint.ui.ClintOutlinedTextField
 import androidx.compose.material3.Surface
 import com.jhaiian.clint.ui.ClintSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,13 +65,14 @@ import com.jhaiian.clint.ui.listscreen.ListSortOrder
 import com.jhaiian.clint.ui.listscreen.SelectionOptionsMenu
 import com.jhaiian.clint.ui.listscreen.SortMenu
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import androidx.compose.material.icons.Icons
 
 sealed class ManualFilterRuleDialogMode {
     object Add : ManualFilterRuleDialogMode()
     data class Edit(val rule: ManualFilterRule) : ManualFilterRuleDialogMode()
 }
 
-class ManualFilterUiState {
+class ManualFilterUiState : SelectionState<Long>() {
     var rules by mutableStateOf<List<ManualFilterRule>>(emptyList())
     var isEnabled by mutableStateOf(false)
     var ruleDialogMode by mutableStateOf<ManualFilterRuleDialogMode?>(null)
@@ -81,42 +82,8 @@ class ManualFilterUiState {
     var sortKey by mutableStateOf(ListSortKey.DATE_ADDED)
     var sortOrder by mutableStateOf(ListSortOrder.ASCENDING)
 
-    var selectedIds by mutableStateOf<Set<Long>>(emptySet())
-    var isInSelectionMode by mutableStateOf(false)
-
     var sortMenuOpen by mutableStateOf(false)
     var selectionOptionsMenuOpen by mutableStateOf(false)
-
-    val selectedCount get() = selectedIds.size
-
-    fun toggleSelection(id: Long) {
-        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-    }
-
-    fun enterSelectionWith(id: Long) {
-        isInSelectionMode = true
-        selectedIds = selectedIds + id
-    }
-
-    fun selectAll(displayed: List<ManualFilterRule>) {
-        selectedIds = selectedIds + displayed.map { it.id }
-    }
-
-    fun invertSelection(displayed: List<ManualFilterRule>) {
-        val displayedIds = displayed.map { it.id }.toSet()
-        val keptOutsideView = selectedIds - displayedIds
-        val invertedWithinView = displayedIds - selectedIds
-        selectedIds = keptOutsideView + invertedWithinView
-    }
-
-    fun deselectAll() {
-        selectedIds = emptySet()
-    }
-
-    fun exitSelectionMode() {
-        isInSelectionMode = false
-        selectedIds = emptySet()
-    }
 }
 
 @Composable
@@ -136,7 +103,7 @@ fun ManualFilterScreen(
     }
     val listState = rememberLazyListState()
     val fastScrollerInteractive = !state.isSearchMode && state.sortKey == ListSortKey.TITLE
-    val showDeleteFab = state.isInSelectionMode && state.selectedIds.isNotEmpty()
+    val showDeleteFab = state.isInSelectionMode && state.selectedKeys.isNotEmpty()
     val showAddFab = !state.isInSelectionMode
 
     fun handleBack() {
@@ -152,8 +119,8 @@ fun ManualFilterScreen(
             ManualFilterToolbar(
                 state = state,
                 onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed) },
-                onInvertSelection = { state.invertSelection(displayed) }
+                onSelectAll = { state.selectAll(displayed.map { it.id }) },
+                onInvertSelection = { state.invertSelection(displayed.map { it.id }) }
             )
             HorizontalDivider(color = colors.divider, thickness = 1.dp)
 
@@ -189,17 +156,13 @@ fun ManualFilterScreen(
                                 ManualFilterRuleRow(
                                     rule = rule,
                                     masterEnabled = state.isEnabled,
-                                    isSelected = rule.id in state.selectedIds,
+                                    isSelected = rule.id in state.selectedKeys,
                                     isInSelectionMode = state.isInSelectionMode,
                                     onClick = {
                                         if (state.isInSelectionMode) state.toggleSelection(rule.id)
                                     },
                                     onLongClick = {
-                                        if (!state.isInSelectionMode) {
-                                            state.enterSelectionWith(rule.id)
-                                        } else if (rule.id !in state.selectedIds) {
-                                            state.selectedIds = state.selectedIds + rule.id
-                                        }
+                                        state.enterSelectionWith(rule.id)
                                     },
                                     onEditClick = { onEditClick(rule) },
                                     onDeleteClick = { onDeleteClick(rule) }
@@ -222,7 +185,7 @@ fun ManualFilterScreen(
                         containerColor = colors.buttonBackground, contentColor = colors.buttonIconTint,
                         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 24.dp, end = 20.dp)
                     ) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete_selected_desc))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.history_delete_selected_desc))
                     }
                 }
                 if (showAddFab) {
@@ -231,7 +194,7 @@ fun ManualFilterScreen(
                         containerColor = colors.buttonBackground, contentColor = colors.buttonIconTint,
                         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 24.dp, end = 20.dp)
                     ) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = stringResource(R.string.quiver_guard_manual_filter_add_fab_desc))
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.quiver_guard_manual_filter_add_fab_desc))
                     }
                 }
             }
@@ -253,7 +216,7 @@ private fun ManualFilterToolbar(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
-                    if (state.isInSelectionMode) androidx.compose.material.icons.Icons.Filled.Close else androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
+                    if (state.isInSelectionMode) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(if (state.isInSelectionMode) R.string.history_cancel_selection_desc else R.string.back),
                     tint = colors.onSurface
                 )
@@ -277,11 +240,11 @@ private fun ManualFilterToolbar(
 
             if (showToolbarIcons) {
                 IconButton(onClick = { state.isSearchMode = true }) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = stringResource(R.string.history_search), tint = colors.iconTint)
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.history_search), tint = colors.iconTint)
                 }
                 Box {
                     IconButton(onClick = { state.sortMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.history_sort), tint = colors.primary)
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.history_sort), tint = colors.primary)
                     }
                     SortMenu(
                         expanded = state.sortMenuOpen,
@@ -297,7 +260,7 @@ private fun ManualFilterToolbar(
             if (state.isInSelectionMode) {
                 Box {
                     IconButton(onClick = { state.selectionOptionsMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Checklist, contentDescription = stringResource(R.string.history_more_options), tint = colors.primary)
+                        Icon(Icons.Filled.Checklist, contentDescription = stringResource(R.string.history_more_options), tint = colors.primary)
                     }
                     SelectionOptionsMenu(
                         expanded = state.selectionOptionsMenuOpen,
@@ -344,17 +307,17 @@ private fun ManualFilterRuleRow(
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (isSelected) {
                     Icon(
-                        androidx.compose.material.icons.Icons.Filled.Check, contentDescription = null,
+                        Icons.Filled.Check, contentDescription = null,
                         tint = colors.primary, modifier = Modifier.size(24.dp)
                     )
                 }
             }
         } else {
             IconButton(onClick = onEditClick) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Tune, contentDescription = null, tint = colors.iconTint)
+                Icon(Icons.Filled.Tune, contentDescription = null, tint = colors.iconTint)
             }
             IconButton(onClick = onDeleteClick) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = null, tint = colors.iconTint)
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.iconTint)
             }
         }
     }
@@ -385,26 +348,19 @@ private fun sectionLetterForManualFilterRule(rule: ManualFilterRule): String {
 @Composable
 fun ManualFilterRuleDialog(
     mode: ManualFilterRuleDialogMode,
-    hideStatusBar: Boolean, hideSystemNavigation: Boolean,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val colors = LocalClintColors.current
     var text by remember(mode) { mutableStateOf((mode as? ManualFilterRuleDialogMode.Edit)?.rule?.ruleText ?: "") }
     val isEdit = mode is ManualFilterRuleDialogMode.Edit
 
     ClintDialog(
         title = stringResource(if (isEdit) R.string.quiver_guard_manual_filter_edit_dialog_title else R.string.quiver_guard_manual_filter_add_dialog_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
-                TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }, enabled = text.isNotBlank()) {
-                    Text(stringResource(if (isEdit) R.string.quiver_guard_manual_filter_edit_action_save else R.string.filter_list_add_action_add), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), onClick = onDismiss)
+                ClintDialogButton(stringResource(if (isEdit) R.string.quiver_guard_manual_filter_edit_action_save else R.string.filter_list_add_action_add), enabled = text.isNotBlank()) { if (text.isNotBlank()) onConfirm(text) }
             }
         }
     ) {

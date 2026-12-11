@@ -1,15 +1,15 @@
 package com.jhaiian.clint.browser.dialogs
 
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +35,10 @@ import com.jhaiian.clint.ui.ClintTitlelessDialog
 import com.jhaiian.clint.ui.ClintDialogCancelFooter
 import com.jhaiian.clint.ui.ClintRadioButton
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import android.webkit.WebView
+import java.lang.ref.WeakReference
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class SelectPickerOption(
     val value: String,
@@ -49,12 +53,11 @@ data class SelectPickerRequest(
     val title: String,
     val options: List<SelectPickerOption>,
     val multiple: Boolean,
-    val webView: java.lang.ref.WeakReference<android.webkit.WebView>
+    val webView: WeakReference<WebView>
 )
 
 @Composable
-internal fun SelectPickerDialog(request: SelectPickerRequest, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onDismiss: () -> Unit) {
-    val colors = LocalClintColors.current
+internal fun SelectPickerDialog(request: SelectPickerRequest, onDismiss: () -> Unit) {
     val selectedValues = remember(request.id) {
         mutableStateListOf<String>().apply { addAll(request.options.filter { it.selected }.map { it.value }) }
     }
@@ -68,24 +71,19 @@ internal fun SelectPickerDialog(request: SelectPickerRequest, hideStatusBar: Boo
     fun applyValues(values: List<String>) {
         val webView = request.webView.get() ?: return
         val safeId = request.id.replace("'", "")
-        val json = org.json.JSONArray(values).toString()
-        val quotedJson = org.json.JSONObject.quote(json)
+        val json = JSONArray(values).toString()
+        val quotedJson = JSONObject.quote(json)
         webView.evaluateJavascript("window.__clintApplySelect && window.__clintApplySelect('$safeId', $quotedJson)", null)
     }
 
     ClintTitlelessDialog(
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         scrollState = scrollState,
         footer = {
             if (request.multiple) {
-                Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
-                    TextButton(onClick = { applyValues(selectedValues.toList()); onDismiss() }) {
-                        Text(stringResource(android.R.string.ok), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
+                ClintDialogFooter {
+                    ClintDialogButton(stringResource(R.string.action_cancel), onClick = onDismiss)
+                    ClintDialogButton(stringResource(R.string.action_ok)) { applyValues(selectedValues.toList()); onDismiss() }
                 }
             } else {
                 ClintDialogCancelFooter(onDismiss)

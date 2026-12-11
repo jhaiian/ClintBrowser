@@ -1,5 +1,7 @@
 package com.jhaiian.clint.quiver
 
+import com.jhaiian.clint.ui.status.UpdateResultDialog
+import com.jhaiian.clint.ui.status.UpdateProgressDialog
 import com.jhaiian.clint.R
 
 import android.net.Uri
@@ -18,6 +20,8 @@ import com.jhaiian.clint.ui.rememberMaxContentWidth
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import android.content.Intent
+import androidx.activity.result.ActivityResultLauncher
 
 class QuiverGuardActivity : ClintActivity() {
 
@@ -30,7 +34,7 @@ class QuiverGuardActivity : ClintActivity() {
     internal val activityScope: CoroutineScope get() = lifecycleScope
     internal var activeDownloadJob: Job? = null
     internal var activeUpdateJob: Job? = null
-    internal lateinit var filePickerLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>
+    internal lateinit var filePickerLauncher: ActivityResultLauncher<Intent>
 
     private var filterListDb: FilterListDatabase? = null
     internal fun database(): FilterListDatabase =
@@ -60,9 +64,6 @@ class QuiverGuardActivity : ClintActivity() {
 
         uiState = QuiverGuardUiState()
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val theme = prefs.getString("app_theme", "system") ?: "system"
-        val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
-        val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
 
         filePickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val uri: Uri? = result.data?.data
@@ -83,7 +84,7 @@ class QuiverGuardActivity : ClintActivity() {
         }
 
         setContent {
-            ClintComposeTheme(theme = theme) {
+            ClintComposeTheme {
                 val maxContentWidth = rememberMaxContentWidth(this)
                 Box {
                     QuiverGuardScreen(
@@ -99,7 +100,7 @@ class QuiverGuardActivity : ClintActivity() {
                             QuiverGuardAutoUpdater.setEnabled(this@QuiverGuardActivity, enabled)
                         },
                         onManualFilterClick = {
-                            startActivity(android.content.Intent(this@QuiverGuardActivity, ManualFilterActivity::class.java))
+                            startActivity(Intent(this@QuiverGuardActivity, ManualFilterActivity::class.java))
                         },
                         onItemClick = { filterList ->
                             if (!filterList.isDownloaded) startFilterListDownload(filterList)
@@ -110,11 +111,11 @@ class QuiverGuardActivity : ClintActivity() {
                         onDeleteClick = {
                             uiState.confirmDialog = ConfirmDialogConfig(
                                 title = getString(R.string.filter_list_delete_confirm_title),
-                                message = getString(R.string.filter_list_delete_confirm_message, uiState.selectedIds.size),
+                                message = getString(R.string.filter_list_delete_confirm_message, uiState.selectedKeys.size),
                                 negativeLabel = getString(R.string.action_cancel),
                                 positiveLabel = getString(R.string.history_delete_selected),
                                 onPositive = {
-                                    stagePendingRemovals(uiState.selectedIds)
+                                    stagePendingRemovals(uiState.selectedKeys)
                                     uiState.exitSelectionMode()
                                 }
                             )
@@ -133,10 +134,10 @@ class QuiverGuardActivity : ClintActivity() {
                         onSelectionRemove = {
                             uiState.confirmDialog = ConfirmDialogConfig(
                                 title = getString(R.string.filter_list_delete_confirm_title),
-                                message = getString(R.string.filter_list_delete_confirm_message, uiState.selectedIds.size),
+                                message = getString(R.string.filter_list_delete_confirm_message, uiState.selectedKeys.size),
                                 negativeLabel = getString(R.string.action_cancel),
                                 positiveLabel = getString(R.string.history_delete_selected),
-                                onPositive = { stagePendingRemovals(uiState.selectedIds); uiState.exitSelectionMode() }
+                                onPositive = { stagePendingRemovals(uiState.selectedKeys); uiState.exitSelectionMode() }
                             )
                         },
                         onSelectionCopyName = { copySelectedFilterListNames() },
@@ -149,16 +150,15 @@ class QuiverGuardActivity : ClintActivity() {
                         onRecompile = { showRecompileConfirmation() }
                     )
 
-                    ConfirmDialogHost(uiState.confirmDialog, hideStatusBar, hideSystemNavigation) { uiState.confirmDialog = null }
-                    DownloadProgressDialog(uiState.downloadProgress, hideStatusBar, hideSystemNavigation) { activeDownloadJob?.cancel() }
-                    UpdateProgressDialog(uiState.updateProgress, hideStatusBar, hideSystemNavigation) { activeUpdateJob?.cancel() }
-                    CompileProgressDialog(uiState.compileProgress, hideStatusBar, hideSystemNavigation)
-                    CompileResultDialog(uiState.compileResult, hideStatusBar, hideSystemNavigation) { uiState.compileResult = null }
-                    UpdateResultDialog(uiState.updateResult, hideStatusBar, hideSystemNavigation) { uiState.updateResult = null }
+                    ConfirmDialogHost(uiState.confirmDialog) { uiState.confirmDialog = null }
+                    DownloadProgressDialog(uiState.downloadProgress) { activeDownloadJob?.cancel() }
+                    UpdateProgressDialog(uiState.updateProgress) { activeUpdateJob?.cancel() }
+                    CompileProgressDialog(uiState.compileProgress)
+                    CompileResultDialog(uiState.compileResult) { uiState.compileResult = null }
+                    UpdateResultDialog(uiState.updateResult) { uiState.updateResult = null }
 
                     if (uiState.addFromLinkDialogOpen) {
                         AddFilterListFromLinkDialog(
-                            hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
                             fetchStatus = uiState.addLinkFetchStatus,
                             onFetch = { url -> fetchFilterListFromUrl(url) },
                             onUrlChanged = { resetFilterListLinkFetch() },
@@ -169,7 +169,6 @@ class QuiverGuardActivity : ClintActivity() {
                     uiState.addFromFileImport?.let { imported ->
                         AddFilterListFromFileDialog(
                             imported = imported,
-                            hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
                             onConfirm = { title -> confirmAddFilterListFromFile(title) },
                             onDismiss = { uiState.addFromFileImport = null }
                         )

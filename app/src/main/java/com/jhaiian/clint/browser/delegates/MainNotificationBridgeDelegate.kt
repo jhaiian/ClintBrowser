@@ -6,11 +6,9 @@ import android.app.NotificationManager
 import android.os.Build
 import android.webkit.WebView
 import androidx.core.app.NotificationCompat
-import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
-import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
-import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
-import com.jhaiian.clint.settings.sitepermissions.SitePermissionActivity
+import com.jhaiian.clint.shortcuts.ShortcutNotifications
+import org.json.JSONObject
 
 internal const val WEB_NOTIFICATION_CHANNEL_ID = "clint_web_notifications"
 
@@ -27,63 +25,25 @@ internal fun MainActivity.createWebNotificationChannel() {
     }
 }
 
-internal fun MainActivity.showWebNotificationPermissionFromBridge(
-    webView: WebView,
-    callbackId: String,
-    rawOrigin: String,
-    isIncognito: Boolean = false
-) {
+internal fun WebView.resolveBridgePermission(callbackId: String, granted: Boolean, payload: String? = null) {
     val safeId = callbackId.replace("'", "")
-
-    if (!isIncognito) {
-        val stored = SitePermissionManager.getState(this, rawOrigin, SitePermissionDatabase.TYPE_NOTIFICATION)
-        if (stored == SitePermissionDatabase.STATE_ALLOW) {
-            webView.evaluateJavascript("window._ClintResolvePermission('$safeId','granted')", null)
-            return
-        }
-        if (stored == SitePermissionDatabase.STATE_DENY) {
-            webView.evaluateJavascript("window._ClintResolvePermission('$safeId','denied')", null)
-            return
-        }
-
-        val globalDefault = PreferenceManager.getDefaultSharedPreferences(this)
-            .getString("site_perm_default_${SitePermissionDatabase.TYPE_NOTIFICATION}", SitePermissionActivity.PREF_VALUE_ASK) ?: SitePermissionActivity.PREF_VALUE_ASK
-        when (globalDefault) {
-            SitePermissionActivity.PREF_VALUE_ALLOW -> {
-                webView.evaluateJavascript("window._ClintResolvePermission('$safeId','granted')", null)
-                return
-            }
-            SitePermissionActivity.PREF_VALUE_DENY -> {
-                webView.evaluateJavascript("window._ClintResolvePermission('$safeId','denied')", null)
-                return
-            }
-            else -> {}
-        }
-    }
-
-    val displayOrigin = rawOrigin.ifEmpty { getString(R.string.notification_web_request_origin_unknown) }
-    uiState.webPermissionDialogRequest = com.jhaiian.clint.ui.WebPermissionDialogRequest(
-        title = getString(R.string.notification_web_request_title),
-        message = getString(R.string.notification_web_request_message, displayOrigin),
-        isIncognito = isIncognito,
-        onAllow = { remember ->
-            if (remember && !isIncognito) SitePermissionManager.setState(this, rawOrigin, SitePermissionDatabase.TYPE_NOTIFICATION, SitePermissionDatabase.STATE_ALLOW)
-            webView.evaluateJavascript("window._ClintResolvePermission('$safeId','granted')", null)
-        },
-        onDeny = { remember ->
-            if (remember && !isIncognito) SitePermissionManager.setState(this, rawOrigin, SitePermissionDatabase.TYPE_NOTIFICATION, SitePermissionDatabase.STATE_DENY)
-            webView.evaluateJavascript("window._ClintResolvePermission('$safeId','denied')", null)
-        }
-    )
+    val extra = payload?.let { "," + JSONObject.quote(it) }.orEmpty()
+    evaluateJavascript("window._ClintResolvePermission('$safeId','${if (granted) "granted" else "denied"}'$extra)", null)
 }
 
 internal fun MainActivity.postWebNotification(title: String, body: String, tag: String, origin: String) {
-    val displayTitle = if (origin.isNotEmpty()) "$origin: $title" else title
-    val builder = NotificationCompat.Builder(this, WEB_NOTIFICATION_CHANNEL_ID)
+    val shortcut = ShortcutNotifications.shortcutFor(this, origin)
+    val channelId = if (shortcut != null) ShortcutNotifications.channelId(this, shortcut) else WEB_NOTIFICATION_CHANNEL_ID
+    val displayTitle = if (origin.isNotEmpty() && shortcut == null) "$origin: $title" else title
+    val builder = NotificationCompat.Builder(this, channelId)
         .setSmallIcon(R.drawable.ic_notification_24)
         .setContentTitle(displayTitle)
         .setAutoCancel(true)
     if (body.isNotEmpty()) builder.setContentText(body)
+    if (shortcut != null) {
+        builder.setSubText(shortcut.name)
+        builder.setContentIntent(ShortcutNotifications.contentIntent(this, shortcut))
+    }
     val notifId = if (tag.isNotEmpty()) (origin + tag).hashCode() else System.currentTimeMillis().toInt()
     getSystemService(NotificationManager::class.java).notify(notifId, builder.build())
 }

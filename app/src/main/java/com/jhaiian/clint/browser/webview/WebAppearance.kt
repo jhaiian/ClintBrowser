@@ -10,6 +10,9 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.ThemeMode
+import com.jhaiian.clint.ui.theme.AppearancePrefs
+import com.jhaiian.clint.util.get
+import com.jhaiian.clint.util.ignoreErrors
 
 class WebContentContext(base: Context, private var dark: Boolean) :
     ContextThemeWrapper(base, WebAppearance.styleFor(dark)) {
@@ -21,14 +24,13 @@ class WebContentContext(base: Context, private var dark: Boolean) :
         val config = Configuration(webView.resources.configuration)
         val night = if (newDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        runCatching { webView.dispatchConfigurationChanged(config) }
+        ignoreErrors { webView.dispatchConfigurationChanged(config) }
     }
 }
 
 object WebAppearance {
     const val PREF_FOLLOW_APP_THEME = "web_follow_app_theme"
     const val DEFAULT_FOLLOW_APP_THEME = true
-    private const val PREF_APP_THEME = "app_theme"
 
     fun followsAppTheme(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(PREF_FOLLOW_APP_THEME, DEFAULT_FOLLOW_APP_THEME)
@@ -37,7 +39,7 @@ object WebAppearance {
         if (dark) R.style.ClintWebContentDark else R.style.ClintWebContentLight
 
     private fun appDark(prefs: SharedPreferences, systemDark: Boolean): Boolean =
-        when (prefs.getString(PREF_APP_THEME, ThemeMode.SYSTEM)) {
+        when (prefs[AppearancePrefs.THEME]) {
             ThemeMode.DARK -> true
             ThemeMode.LIGHT -> false
             else -> systemDark
@@ -65,7 +67,6 @@ object WebAppearance {
         (webView.context as? WebContentContext)?.update(webView, webDark(prefs, follow))
     }
 
-    @Suppress("DEPRECATION")
     fun applyDarkMode(
         settings: WebSettings,
         prefs: SharedPreferences,
@@ -73,19 +74,28 @@ object WebAppearance {
         systemDark: Boolean = ThemeMode.isSystemDark()
     ) {
         val appIsDark = appDark(prefs, systemDark)
+        applyDarkening(settings, follow && appIsDark, if (follow) appIsDark else systemDark, follow)
+    }
+
+    fun applyForcedDarkMode(webView: WebView, dark: Boolean) {
+        applyDarkening(webView.settings, dark, dark, true)
+        (webView.context as? WebContentContext)?.update(webView, dark)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyDarkening(settings: WebSettings, algorithmic: Boolean, forceDark: Boolean, preferWebTheme: Boolean) {
         when {
             WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) ->
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, follow && appIsDark)
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, algorithmic)
             WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK) -> {
-                val dark = if (follow) appIsDark else systemDark
                 WebSettingsCompat.setForceDark(
                     settings,
-                    if (dark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+                    if (forceDark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
                 )
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
                     WebSettingsCompat.setForceDarkStrategy(
                         settings,
-                        if (follow) WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING
+                        if (preferWebTheme) WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING
                         else WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY
                     )
                 }

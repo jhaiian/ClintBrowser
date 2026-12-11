@@ -9,10 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.core.view.WindowCompat
-import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
-import com.jhaiian.clint.quiver.UpdateProgressDialog
-import com.jhaiian.clint.quiver.UpdateResultDialog
+import com.jhaiian.clint.ui.status.UpdateProgressDialog
+import com.jhaiian.clint.ui.status.UpdateResultDialog
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
 import com.jhaiian.clint.ui.rememberMaxContentWidth
@@ -24,13 +23,13 @@ import kotlinx.coroutines.Job
 
 class UserScriptsActivity : ClintActivity() {
 
-    internal lateinit var db: UserScriptDatabase
+    internal lateinit var store: UserScriptStore
     internal lateinit var uiState: UserScriptsUiState
     internal val activityScope: CoroutineScope get() = lifecycleScope
     internal var activeUpdateJob: Job? = null
 
     internal fun reload() {
-        uiState.scripts = db.getAll()
+        uiState.scripts = store.all()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,18 +52,14 @@ class UserScriptsActivity : ClintActivity() {
             }
         }
 
-        db = UserScriptDatabase(this)
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val theme = prefs.getString("app_theme", "system") ?: "system"
-        val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
-        val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
+        store = UserScriptStore(this)
 
         uiState = UserScriptsUiState()
         uiState.isEnabled = UserScriptState.isEnabled(this)
         reload()
 
         setContent {
-            ClintComposeTheme(theme = theme) {
+            ClintComposeTheme {
                 val maxContentWidth = rememberMaxContentWidth(this)
                 val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     uri?.let { importScript(it) }
@@ -73,8 +68,6 @@ class UserScriptsActivity : ClintActivity() {
                     UserScriptsScreen(
                         state = uiState,
                         maxContentWidth = maxContentWidth,
-                        hideStatusBar = hideStatusBar,
-                        hideSystemNavigation = hideSystemNavigation,
                         onExit = { finish() },
                         onToggleMasterEnabled = { enabled ->
                             uiState.isEnabled = enabled
@@ -94,19 +87,17 @@ class UserScriptsActivity : ClintActivity() {
                             )
                         },
                         onToggleScriptEnabled = { script, enabled ->
-                            db.setEnabled(script.id, enabled)
-                            UserScriptState.bumpDataVersion(this@UserScriptsActivity)
+                            store.setEnabled(script.id, enabled)
                             reload()
                         },
                         onDeleteSelected = {
                             uiState.confirmDialog = ConfirmDialogConfig(
                                 title = getString(R.string.user_scripts_delete_confirm_title),
-                                message = getString(R.string.user_scripts_delete_confirm_message, uiState.selectedIds.size),
+                                message = getString(R.string.user_scripts_delete_confirm_message, uiState.selectedKeys.size),
                                 negativeLabel = getString(R.string.action_cancel),
                                 positiveLabel = getString(R.string.history_delete_selected),
                                 onPositive = {
-                                    db.removeAll(uiState.selectedIds)
-                                    UserScriptState.bumpDataVersion(this@UserScriptsActivity)
+                                    store.remove(uiState.selectedKeys)
                                     uiState.exitSelectionMode()
                                     reload()
                                 }
@@ -131,13 +122,12 @@ class UserScriptsActivity : ClintActivity() {
                         onForceUpdateAll = { showForceUpdateAllUserScriptsConfirmation() }
                     )
 
-                    ConfirmDialogHost(uiState.confirmDialog, hideStatusBar, hideSystemNavigation) { uiState.confirmDialog = null }
-                    UpdateProgressDialog(uiState.updateProgress, hideStatusBar, hideSystemNavigation) { activeUpdateJob?.cancel() }
-                    UpdateResultDialog(uiState.updateResult, hideStatusBar, hideSystemNavigation) { uiState.updateResult = null }
+                    ConfirmDialogHost(uiState.confirmDialog) { uiState.confirmDialog = null }
+                    UpdateProgressDialog(uiState.updateProgress) { activeUpdateJob?.cancel() }
+                    UpdateResultDialog(uiState.updateResult) { uiState.updateResult = null }
 
                     if (uiState.addFromLinkDialogOpen) {
                         AddUserScriptFromLinkDialog(
-                            hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
                             fetchStatus = uiState.addLinkFetchStatus,
                             onFetch = { url -> fetchUserScriptFromUrl(url) },
                             onUrlChanged = { resetUserScriptLinkFetch() },
@@ -152,7 +142,7 @@ class UserScriptsActivity : ClintActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::db.isInitialized) reload()
+        if (::store.isInitialized) reload()
     }
 
     private fun importScript(uri: Uri) {

@@ -5,9 +5,7 @@ import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.delegates.addUserScripts
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val USER_SCRIPT_INSTALL_PROMPT_PREFIX = "https://update.greasyfork.org/scripts/"
 
@@ -44,14 +42,7 @@ private fun MainActivity.installUserScriptFromPrompt(url: String) {
                 }
             }
             val code = fetchedCode ?: throw UserScriptFetchException(getString(R.string.user_scripts_add_error_invalid_format))
-            val requiresCache = withContext(Dispatchers.IO) {
-                val meta = UserScriptMetadataParser.parse(code, "")
-                if (meta.requires.isEmpty() && meta.resources.isEmpty()) "" else UserScriptRequireFetcher.fetchAssets(meta)
-            }
-            withContext(Dispatchers.IO) {
-                UserScriptDatabase(applicationContext).insert(code, requiresCache, true, url)
-            }
-            UserScriptState.bumpDataVersion(this@installUserScriptFromPrompt)
+            UserScriptStore(applicationContext).install(code, url)
             tabManager.tabs.forEach { addUserScripts(it) }
             uiState.userScriptInstallPromptRequest = null
             Toast.makeText(this@installUserScriptFromPrompt, getString(R.string.quiver_guard_download_success_toast, fetchedName ?: url), Toast.LENGTH_SHORT).show()

@@ -1,13 +1,11 @@
 package com.jhaiian.clint.quiver
 
+import com.jhaiian.clint.ui.status.UpdateResultUi
+import com.jhaiian.clint.ui.status.launchUpdateRun
 import android.widget.Toast
 
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
-import com.jhaiian.clint.util.formatFileSize
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 internal fun QuiverGuardActivity.showFilterListUpdateConfirmation() {
     if (uiState.isUpdateRunning || uiState.isCompileRunning) return
@@ -38,91 +36,40 @@ internal fun QuiverGuardActivity.startFilterListUpdateCheck(
     val filterLists = listsOverride ?: effectiveFilterLists().filter { it.isDownloaded && !it.isLocal }
     if (filterLists.isEmpty()) return
 
-    uiState.isUpdateRunning = true
-
-    val dialogTitle = progressTitleOverride ?: if (forceUpdate) {
-        getString(R.string.filter_list_force_update_progress_title)
-    } else {
-        getString(R.string.filter_list_update_progress_title)
-    }
-    uiState.updateProgress = UpdateProgressUi(
-        title = dialogTitle,
-        totalCount = filterLists.size,
-        statusText = if (forceUpdate) getString(R.string.filter_list_force_update_progress_preparing) else getString(R.string.filter_list_update_progress_checking)
-    )
-
     val updatedResults = mutableListOf<FilterListUpdateItemResult.Updated>()
     val failedResults = mutableListOf<FilterListUpdateItemResult.Failed>()
-    var upToDateCount = 0
-    var processedCount = 0
-
-    activeUpdateJob = activityScope.launch {
-        try {
-            FilterListUpdateChecker.checkAndUpdateAll(
-                applicationContext,
-                filterLists,
-                forceUpdate = forceUpdate
-            ).collect { event ->
-                when (event) {
-                    is FilterListUpdateEvent.CheckingList -> {
-                        processedCount = event.index
-                        uiState.updateProgress = uiState.updateProgress?.copy(
-                            processedCount = event.index,
-                            statusText = if (forceUpdate) getString(R.string.filter_list_force_update_progress_preparing) else getString(R.string.filter_list_update_progress_checking),
-                            currentListName = event.filterList.name
-                        )
-                    }
-                    is FilterListUpdateEvent.DownloadingList -> {
-
-                        uiState.updateProgress = uiState.updateProgress?.copy(
-                            statusText = if (event.totalBytes > 0L) {
-                                getString(R.string.filter_list_update_progress_downloading_known, formatFileSize(event.bytesRead), formatFileSize(event.totalBytes))
-                            } else {
-                                getString(R.string.filter_list_update_progress_downloading_unknown, formatFileSize(event.bytesRead))
-                            }
-                        )
-                    }
-                    is FilterListUpdateEvent.ItemComplete -> {
-                        processedCount++
-                        uiState.updateProgress = uiState.updateProgress?.copy(processedCount = processedCount)
-                        when (val result = event.result) {
-                            is FilterListUpdateItemResult.Updated -> {
-
-                                val downloadedAt = System.currentTimeMillis()
-                                database().updateDownloadResult(
-                                    result.filterList.id,
-                                    FilterListDownloader.localFileFor(applicationContext, result.filterList.id).absolutePath,
-                                    result.newFileSizeBytes, downloadedAt, result.newRuleCount,
-                                    result.newEtag, result.newLastModified
-                                )
-                                updatedResults.add(result)
-                            }
-                            is FilterListUpdateItemResult.Failed -> failedResults.add(result)
-                            is FilterListUpdateItemResult.UpToDate -> upToDateCount++
-                            is FilterListUpdateItemResult.Skipped -> {}
-                        }
-                    }
+    activeUpdateJob = launchUpdateRun(
+        scope = activityScope,
+        state = uiState,
+        title = progressTitleOverride ?: getString(
+            if (forceUpdate) R.string.filter_list_force_update_progress_title else R.string.filter_list_update_progress_title
+        ),
+        forceUpdate = forceUpdate,
+        totalCount = filterLists.size,
+        events = FilterListUpdateChecker.checkAndUpdateAll(applicationContext, filterLists, forceUpdate),
+        nameOf = { it.name },
+        onResult = { result ->
+            when (result) {
+                is FilterListUpdateItemResult.Updated -> {
+                    database().updateDownloadResult(
+                        result.filterList.id,
+                        FilterListDownloader.localFileFor(applicationContext, result.filterList.id).absolutePath,
+                        result.newFileSizeBytes, System.currentTimeMillis(), result.newRuleCount,
+                        result.newEtag, result.newLastModified
+                    )
+                    updatedResults.add(result)
                 }
+                is FilterListUpdateItemResult.Failed -> failedResults.add(result)
+                is FilterListUpdateItemResult.UpToDate, is FilterListUpdateItemResult.Skipped -> {}
             }
-            uiState.updateProgress = null
-            onUpdateCheckComplete(updatedResults, failedResults, upToDateCount)
-        } catch (e: CancellationException) {
-            uiState.updateProgress = null
-            Toast.makeText(this@startFilterListUpdateCheck, getString(R.string.filter_list_update_cancelled), Toast.LENGTH_SHORT).show()
-            throw e
-        } catch (_: Exception) {
-            uiState.updateProgress = null
-            Toast.makeText(this@startFilterListUpdateCheck, getString(R.string.filter_list_update_error_generic), Toast.LENGTH_SHORT).show()
-        } finally {
-            uiState.isUpdateRunning = false
-        }
-    }
+        },
+        onComplete = { onUpdateCheckComplete(updatedResults, failedResults) }
+    )
 }
 
 private fun QuiverGuardActivity.onUpdateCheckComplete(
     updatedResults: List<FilterListUpdateItemResult.Updated>,
-    failedResults: List<FilterListUpdateItemResult.Failed>,
-    upToDateCount: Int
+    failedResults: List<FilterListUpdateItemResult.Failed>
 ) {
     refreshFilterListDisplay()
 
@@ -236,7 +183,7 @@ internal fun QuiverGuardActivity.showRecompileConfirmation() {
         title = getString(R.string.filter_list_recompile_confirm_title),
         message = getString(R.string.filter_list_recompile_confirm_message),
         negativeLabel = getString(R.string.action_cancel),
-        positiveLabel = getString(R.string.quiver_guard_back_dialog_compile),
+        positiveLabel = getString(R.string.shared_back_dialog_compile),
         onPositive = { startCompilation() }
     )
 }

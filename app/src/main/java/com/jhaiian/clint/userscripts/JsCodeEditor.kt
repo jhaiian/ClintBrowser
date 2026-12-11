@@ -79,6 +79,7 @@ import com.jhaiian.clint.ui.theme.ClintColors
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 import kotlin.math.abs
+import com.jhaiian.clint.ui.rememberSyncedTextFieldState
 
 private val PATTERN_KEYWORDS = Pattern.compile(
     "\\b(var|let|const|function|return|if|else|for|while|do|break|continue|switch|case|default|new|delete|typeof|instanceof|in|of|try|catch|finally|throw|class|extends|super|this|null|undefined|true|false|void|yield|async|await|static|get|set|import|export|from|as)\\b"
@@ -409,7 +410,7 @@ private fun FindReplaceBar(
                 IconButton(onClick = { codeView?.clearMatches(); onClose() }) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close_search), tint = colors.iconTint)
                 }
-                val queryState = com.jhaiian.clint.ui.rememberSyncedTextFieldState(query) { runSearch(it) }
+                val queryState = rememberSyncedTextFieldState(query) { runSearch(it) }
                 BasicTextField(
                     state = queryState,
                     lineLimits = TextFieldLineLimits.SingleLine,
@@ -451,7 +452,7 @@ private fun FindReplaceBar(
             }
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(48.dp))
-                val replacementState = com.jhaiian.clint.ui.rememberSyncedTextFieldState(replacement) { replacement = it }
+                val replacementState = rememberSyncedTextFieldState(replacement) { replacement = it }
                 BasicTextField(
                     state = replacementState,
                     lineLimits = TextFieldLineLimits.SingleLine,

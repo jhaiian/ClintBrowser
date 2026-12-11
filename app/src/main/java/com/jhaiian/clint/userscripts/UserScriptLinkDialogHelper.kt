@@ -3,9 +3,8 @@ package com.jhaiian.clint.userscripts
 import android.widget.Toast
 
 import com.jhaiian.clint.R
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun UserScriptsActivity.showAddUserScriptFromLinkDialog() {
     uiState.addLinkFetchStatus = AddUserScriptLinkFetchStatus.Idle
@@ -38,17 +37,16 @@ internal fun UserScriptsActivity.confirmAddUserScriptFromLink(url: String) {
     val fetched = uiState.addLinkFetchStatus as? AddUserScriptLinkFetchStatus.Fetched ?: return
     val activity = this
     activityScope.launch {
-        val requiresCache = withContext(Dispatchers.IO) {
-            val meta = UserScriptMetadataParser.parse(fetched.code, "")
-            if (meta.requires.isEmpty() && meta.resources.isEmpty()) "" else UserScriptRequireFetcher.fetchAssets(meta)
+        try {
+            store.install(fetched.code, url)
+            reload()
+            uiState.addFromLinkDialogOpen = false
+            uiState.addLinkFetchStatus = AddUserScriptLinkFetchStatus.Idle
+            Toast.makeText(activity, getString(R.string.quiver_guard_download_success_toast, fetched.metadataName), Toast.LENGTH_SHORT).show()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            uiState.addLinkFetchStatus = AddUserScriptLinkFetchStatus.Error(e.message ?: getString(R.string.filter_list_add_error_invalid_url))
         }
-        withContext(Dispatchers.IO) {
-            db.insert(fetched.code, requiresCache, true, url)
-        }
-        UserScriptState.bumpDataVersion(activity)
-        reload()
-        uiState.addFromLinkDialogOpen = false
-        uiState.addLinkFetchStatus = AddUserScriptLinkFetchStatus.Idle
-        Toast.makeText(activity, getString(R.string.quiver_guard_download_success_toast, fetched.metadataName), Toast.LENGTH_SHORT).show()
     }
 }

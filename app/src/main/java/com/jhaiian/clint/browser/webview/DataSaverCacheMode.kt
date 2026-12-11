@@ -9,8 +9,6 @@ import com.jhaiian.clint.settings.datasaver.DataSaverMode
 
 internal object DataSaverCacheMode {
 
-    const val PREF_CACHE_FIRST = "data_saver_cache_first"
-
     fun prepare(context: Context, prefs: SharedPreferences, view: WebView, url: String?, isIncognito: Boolean) {
         if (isIncognito) return
         view.settings.cacheMode = if (shouldPreferCache(context, prefs, url)) {
@@ -29,8 +27,7 @@ internal object DataSaverCacheMode {
 
     private fun shouldPreferCache(context: Context, prefs: SharedPreferences, url: String?): Boolean {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return false
-        if (!DataSaverMode.isActive(prefs)) return false
-        if (!prefs.getBoolean(PREF_CACHE_FIRST, true)) return false
+        if (!DataSaverMode.isActive(prefs, DataSaverMode.CACHE_FIRST)) return false
         return !DataSaverSiteException.isExceptedUrl(context, url)
     }
 }

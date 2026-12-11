@@ -1,17 +1,14 @@
 package com.jhaiian.clint.userscripts
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
@@ -29,28 +26,21 @@ data class UserScriptInstallPromptRequest(
 @Composable
 internal fun UserScriptInstallPromptDialog(
     request: UserScriptInstallPromptRequest,
-    hideStatusBar: Boolean,
-    hideSystemNavigation: Boolean,
     onDismiss: () -> Unit
 ) {
     val colors = LocalClintColors.current
 
     ClintDialog(
         title = stringResource(R.string.user_script_install_prompt_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         cancelable = !request.isInstalling,
         onDismiss = { if (!request.isInstalling) { onDismiss(); request.onCancel() } },
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onDismiss(); request.onCancel() }, enabled = !request.isInstalling) {
-                    Text(stringResource(R.string.user_script_install_prompt_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.user_script_install_prompt_cancel), enabled = !request.isInstalling) { onDismiss(); request.onCancel() }
                 if (request.isInstalling) {
                     CircularProgressIndicator(modifier = Modifier.padding(horizontal = 16.dp).size(18.dp), color = colors.primary, strokeWidth = 2.dp)
                 } else {
-                    TextButton(onClick = { request.onConfirm() }) {
-                        Text(stringResource(R.string.user_script_install_prompt_install), color = colors.primary, fontWeight = FontWeight.Medium)
-                    }
+                    ClintDialogButton(stringResource(R.string.user_script_install_prompt_install)) { request.onConfirm() }
                 }
             }
         }

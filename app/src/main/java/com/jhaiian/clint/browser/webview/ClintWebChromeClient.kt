@@ -22,7 +22,6 @@ import com.jhaiian.clint.browser.dialogs.JsDialogType
 class ClintWebChromeClient(
     private val isActive: () -> Boolean = { true },
     private val onTitleChanged: (String) -> Unit = {},
-    private val onProgressChanged: (Int) -> Unit = {},
     private val onUrlChanged: (String) -> Unit = {},
     private val onFullscreenShow: (View, CustomViewCallback) -> Unit = { _, _ -> },
     private val onFullscreenHide: () -> Unit = {},
@@ -39,7 +38,7 @@ class ClintWebChromeClient(
 
     override fun onProgressChanged(view: WebView, newProgress: Int) {
         super.onProgressChanged(view, newProgress)
-        if (isActive()) onProgressChanged(newProgress)
+        (view as? ClintWebView)?.pageState?.onProgress(newProgress)
     }
 
     override fun onReceivedTitle(view: WebView, title: String) {

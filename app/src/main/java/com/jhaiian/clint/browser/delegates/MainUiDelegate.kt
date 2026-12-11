@@ -1,5 +1,4 @@
 package com.jhaiian.clint.browser.delegates
-import androidx.compose.ui.graphics.toArgb
 import com.jhaiian.clint.browser.find.findSuggestionFor
 import com.jhaiian.clint.browser.home.isClintHomeUrl
 import com.jhaiian.clint.browser.webview.WebAppearance
@@ -16,41 +15,58 @@ import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.webview.loadJsAsset
 import android.content.Context
 import android.Manifest
-import android.util.TypedValue
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import com.jhaiian.clint.R
 import com.jhaiian.clint.bookmarks.Bookmark
 import com.jhaiian.clint.bookmarks.BookmarkManager
 import com.jhaiian.clint.history.HistoryItem
 import com.jhaiian.clint.history.SearchHistoryManager
 import com.jhaiian.clint.userscripts.maybeShowUserScriptInstallPrompt
+import com.jhaiian.clint.ui.theme.AppearancePrefs
+import com.jhaiian.clint.util.get
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
+import android.speech.RecognizerIntent
+import android.view.inputmethod.InputMethodManager
+import android.webkit.WebView
+import com.jhaiian.clint.bookmarks.buildFolderTree
+import com.jhaiian.clint.browser.searchSuggestionsApiFor
+import com.jhaiian.clint.browser.toolbar.ToolbarCustomizationStore
+import com.jhaiian.clint.browser.toolbar.ToolbarPrefs
+import com.jhaiian.clint.customtheme.resolveThemeChrome
+import com.jhaiian.clint.parental.ParentalControls
+import com.jhaiian.clint.privacy.BrowsingDataCleaner
+import com.jhaiian.clint.privacy.IncognitoNotification
+import com.jhaiian.clint.tabs.TabThumbnailCache
+import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
+import com.jhaiian.clint.ui.theme.ThemeMode
+import com.jhaiian.clint.util.PREF_STRIP_URL_SCHEME
+import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
 private const val SUGGESTION_TAB_LIMIT = 3
 
 internal fun MainActivity.applyAddressBarPosition() {
-    val position = prefs.getString("address_bar_position", "top") ?: "top"
-    uiState.addressBarPosition = when (position) {
+    uiState.addressBarPosition = when (prefs[ToolbarPrefs.ADDRESS_BAR_POSITION]) {
         "top" -> AddressBarPosition.TOP
         "bottom" -> AddressBarPosition.BOTTOM
         else -> AddressBarPosition.SPLIT
     }
-    uiState.topBarFraction = 0f
-    uiState.bottomBarFraction = 0f
-    uiState.topBarFullHeightPx = 0
-    uiState.bottomBarFullHeightPx = 0
-    updateMainContentInsets()
+    remeasureBars()
 }
 
 internal fun MainActivity.setupAddressBar() {
     suggestionFetcher = SuggestionFetcher()
-    val bgThread = android.os.HandlerThread("ClintSuggestions").also { it.start() }
+    val bgThread = HandlerThread("ClintSuggestions").also { it.start() }
     suggestionsBgThread = bgThread
-    suggestionsBgHandler = android.os.Handler(bgThread.looper)
+    suggestionsBgHandler = Handler(bgThread.looper)
 }
 
 private fun suggestionHost(url: String): String =
-    runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+    runCatching { Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
 
 private fun isWebAddress(text: String): Boolean = text.startsWith("http://") || text.startsWith("https://")
 
@@ -110,16 +126,16 @@ internal fun MainActivity.openSearchOverlay(isBottom: Boolean) {
 }
 
 internal fun MainActivity.clipboardHasText(): Boolean {
-    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     if (!clipboard.hasPrimaryClip()) return false
     val description = clipboard.primaryClipDescription ?: return false
-    return description.hasMimeType(android.content.ClipDescription.MIMETYPE_TEXT_PLAIN) ||
-        description.hasMimeType(android.content.ClipDescription.MIMETYPE_TEXT_HTML) ||
-        description.hasMimeType(android.content.ClipDescription.MIMETYPE_TEXT_URILIST)
+    return description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+        description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) ||
+        description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
 }
 
 internal fun MainActivity.clipboardText(): String? {
-    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = clipboard.primaryClip ?: return null
     if (clip.itemCount == 0) return null
     return clip.getItemAt(0).coerceToText(this)?.toString()
@@ -169,37 +185,41 @@ internal fun MainActivity.onSearchQueryChanged(query: String) {
         val bookmarkLimit = prefs.getInt(PREF_SUGGESTIONS_BOOKMARK_LIMIT, SUGGESTIONS_BOOKMARK_LIMIT_DEFAULT)
         if (query.isBlank()) {
             suggestionFetcher?.cancel()
-            lastOnlineSuggestions = emptyList()
             val history = if (historyAllowed) cleanHistory(SearchHistoryManager.getRecent(this), query, historyLimit) else emptyList()
             val bookmarks = if (bookmarksAllowed) BookmarkManager.getAll(this).take(bookmarkLimit) else emptyList()
-            runOnUiThread { uiState.suggestions = combineSuggestions(emptyList(), bookmarks, history, emptyList()) }
+            runOnUiThread {
+                lastOnlineSuggestions = emptyList()
+                uiState.suggestions = combineSuggestions(emptyList(), bookmarks, history, emptyList())
+            }
             return@post
         }
-        val suggestionsApi = com.jhaiian.clint.browser.searchSuggestionsApiFor(prefs, isIncognito)
-        val onlineBlocked = suggestionsApi == "off" || (DataSaverMode.isActive(prefs) && prefs.getBoolean("data_saver_disable_suggestions", true))
-        if (onlineBlocked) {
-            suggestionFetcher?.cancel()
-            lastOnlineSuggestions = emptyList()
-        }
+        val suggestionsApi = searchSuggestionsApiFor(prefs, isIncognito)
+        val onlineBlocked = suggestionsApi == "off" || DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_SUGGESTIONS)
+        if (onlineBlocked) suggestionFetcher?.cancel()
         val history = if (historyAllowed) cleanHistory(SearchHistoryManager.search(this, query), query, historyLimit) else emptyList()
         val bookmarks = if (bookmarksAllowed) BookmarkManager.search(this, query).take(bookmarkLimit) else emptyList()
         val tabs = matchingTabs(openTabs, query)
-        runOnUiThread { uiState.suggestions = findItems + combineSuggestions(tabs, bookmarks, history, lastOnlineSuggestions) }
+        runOnUiThread {
+            if (onlineBlocked) lastOnlineSuggestions = emptyList()
+            uiState.suggestions = findItems + combineSuggestions(tabs, bookmarks, history, lastOnlineSuggestions)
+        }
         if (onlineBlocked) return@post
         val customSuggestionsUrl = if (isCustomEngineKey(suggestionsApi)) {
-            suggestionsQueryUrlFor(prefs, suggestionsApi, android.net.Uri.encode(query))
+            suggestionsQueryUrlFor(prefs, suggestionsApi, Uri.encode(query))
         } else null
         suggestionFetcher?.fetch(query, suggestionsApi, customSuggestionsUrl) { suggestions ->
-            lastOnlineSuggestions = suggestions
-            runOnUiThread { uiState.suggestions = findItems + combineSuggestions(tabs, bookmarks, history, suggestions) }
+            runOnUiThread {
+                lastOnlineSuggestions = suggestions
+                uiState.suggestions = findItems + combineSuggestions(tabs, bookmarks, history, suggestions)
+            }
         }
     }
 }
 
 internal fun MainActivity.onSuggestionHistoryDelete(query: String) {
-    com.jhaiian.clint.parental.ParentalControls.gate(
+    ParentalControls.gate(
         context = this,
-        area = com.jhaiian.clint.parental.ParentalControls.AREA_HISTORY,
+        area = ParentalControls.AREA_HISTORY,
         title = getString(R.string.parental_history_title),
         message = getString(R.string.parental_history_message),
         positiveLabel = getString(R.string.history_delete_selected),
@@ -261,12 +281,15 @@ private fun MainActivity.setAddressBarText(formatted: String, isBottom: Boolean)
     }
 }
 
-internal fun MainActivity.navGoBack() { tabManager.activeTab?.webView?.let { if (it.canGoBack()) it.goBack() } }
+internal fun MainActivity.navGoBack() {
+    val tab = tabManager.activeTab ?: return
+    if (tab.webView.canGoBack()) tab.webView.goBack() else returnHomeOnBack(tab)
+}
 internal fun MainActivity.navGoForward() { tabManager.activeTab?.webView?.let { if (it.canGoForward()) it.goForward() } }
 internal fun MainActivity.navGoHome() { loadUrl(getHomepageUrl()) }
 internal fun MainActivity.navRefreshOrStop() {
     tabManager.activeTab?.webView?.let { wv ->
-        if (uiState.isPageLoading) { wv.stopLoading(); onPageFinished(wv.url ?: "") } else { wv.reload() }
+        if (wv.pageState.isLoading) { wv.stopLoading(); onPageFinished(wv.url ?: "") } else { wv.reload() }
     }
 }
 internal fun MainActivity.navToggleBookmark() {
@@ -279,7 +302,7 @@ internal fun MainActivity.navToggleBookmark() {
         uiState.pendingBookmarkUrl = url
         uiState.pendingBookmarkTitle = title
         Thread {
-            val tree = com.jhaiian.clint.bookmarks.buildFolderTree(BookmarkManager.getAllFoldersFlat(this))
+            val tree = buildFolderTree(BookmarkManager.getAllFoldersFlat(this))
             runOnUiThread {
                 uiState.bookmarkFolderTree = tree
                 uiState.bookmarkFolderDialogOpen = true
@@ -339,7 +362,7 @@ internal fun MainActivity.updateAddressBar(url: String) {
     uiState.addressBarSecureBottom = secure
 }
 
-internal fun MainActivity.onTabUrlUpdated(webView: android.webkit.WebView, url: String) {
+internal fun MainActivity.onTabUrlUpdated(webView: WebView, url: String) {
     tabManager.tabs.find { it.webView === webView }?.url = url
     if (tabManager.activeTab?.webView === webView && !uiState.searchOverlayOpen) {
         updateAddressBar(url)
@@ -352,12 +375,9 @@ internal fun MainActivity.onPageStarted(url: String) {
     if (this.maybeShowUserScriptInstallPrompt(url)) return
     swipeRefreshView.isRefreshing = false
     updateAddressBar(url)
-    uiState.isPageLoading = true
-    uiState.pageLoadProgress = 0
-    updateNavigationState()
     if (hasWebBottomNav) {
         hasWebBottomNav = false
-        animateBottomBarTo(0f, animated = true)
+        showBars(animated = true)
     }
 
     tabManager.activeTab?.let { tab ->
@@ -366,31 +386,16 @@ internal fun MainActivity.onPageStarted(url: String) {
     }
     syncWebThemeForUrl(url)
 
-    if (url.startsWith("http") && !isClintHomeUrl(url)) {
-        if (url == autoDesktopPendingReload) {
-            autoDesktopPendingReload = null
-        } else if (syncDesktopModeForUrl(url)) {
-            tabManager.activeTab?.webView?.let { wv ->
-                val headers = buildDesktopHeaders()
-                if (headers != null) {
-                    autoDesktopPendingReload = url
-                    wv.loadUrl(url, headers)
-                } else wv.reload()
-            }
-        }
-    }
+    onDesktopPageStarted(url)
 }
 
 internal fun MainActivity.onPageFinished(url: String) {
     swipeRefreshView.isRefreshing = false
     updateAddressBar(url)
-    uiState.isPageLoading = false
-    updateNavigationState()
     tabManager.activeTab?.webView?.let { wv ->
         injectScrollTracker(wv)
         injectBottomNavDetector(wv)
         injectCanvasTouchDetector(wv)
-        wv.evaluateJavascript(loadJsAsset("link_touch_tracker.js"), null)
         val follow = resolveWebThemeFollow(url, tabManager.activeTab?.isIncognito == true)
         if (WebAppearance.darkensPages(prefs, follow) && !WebAppearance.hasNativeDarkening()) {
             wv.evaluateJavascript(loadJsAsset("dark_mode.js"), null)
@@ -402,7 +407,7 @@ internal fun MainActivity.onPageFinished(url: String) {
 
     tabManager.activeTab?.let { tab ->
         onQuiverGuardPageFinished(tab, url)
-        com.jhaiian.clint.tabs.TabThumbnailCache.capture(tab.id, tab.webView, tab.isIncognito)
+        TabThumbnailCache.capture(tab.id, tab.webView, tab.isIncognito)
     }
 
     val activeTab = tabManager.activeTab
@@ -410,21 +415,11 @@ internal fun MainActivity.onPageFinished(url: String) {
         val title = activeTab?.webView?.title ?: ""
         Thread {
             SearchHistoryManager.add(applicationContext, url, title)
-            if (com.jhaiian.clint.bookmarks.BookmarkManager.isBookmarked(applicationContext, url)) {
-                com.jhaiian.clint.bookmarks.BookmarkManager.updateLastVisit(applicationContext, url)
+            if (BookmarkManager.isBookmarked(applicationContext, url)) {
+                BookmarkManager.updateLastVisit(applicationContext, url)
             }
         }.start()
     }
-}
-
-internal fun MainActivity.onProgressChanged(progress: Int) {
-    uiState.pageLoadProgress = progress
-    uiState.isPageLoading = progress < 100
-}
-
-internal fun MainActivity.resetProgressBar() {
-    uiState.pageLoadProgress = 0
-    uiState.isPageLoading = false
 }
 
 internal fun MainActivity.updateBookmarkIcon() {
@@ -433,17 +428,11 @@ internal fun MainActivity.updateBookmarkIcon() {
     uiState.isBookmarked = url.isNotEmpty() && BookmarkManager.isBookmarked(this, url)
 }
 
-internal fun MainActivity.updateNavigationState() {
-    val wv = tabManager.activeTab?.webView
-    uiState.canGoBack = wv?.canGoBack() == true
-    uiState.canGoForward = wv?.canGoForward() == true
-}
-
 internal fun MainActivity.updateTabCount() {
     val count = tabManager.previews().size
     uiState.tabCountText = if (count > 99) ":D" else count.toString()
-    com.jhaiian.clint.privacy.BrowsingDataCleaner.openTabCount = count
-    com.jhaiian.clint.privacy.IncognitoNotification.sync(this, tabManager.tabs.any { it.isIncognito })
+    BrowsingDataCleaner.openTabCount = count
+    IncognitoNotification.sync(this, tabManager.tabs.any { it.isIncognito })
     refreshTabGroupBar()
     refreshTabStrip()
 }
@@ -454,13 +443,11 @@ internal fun MainActivity.updateIncognitoState(isIncognito: Boolean) {
 }
 
 internal fun MainActivity.updateMediaCaptureEnabledState() {
-    uiState.isMediaCaptureEnabled = prefs.getBoolean(
-        com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_ENABLED_PREF, true
-    )
+    uiState.isMediaCaptureEnabled = prefs[MediaCapturePrefs.ENABLED]
 }
 
 internal fun MainActivity.updateToolbarLayout() {
-    val layout = com.jhaiian.clint.browser.toolbar.ToolbarCustomizationStore.read(prefs)
+    val layout = ToolbarCustomizationStore.read(prefs)
     val current = uiState.toolbarLayout
     uiState.toolbarLayout = layout.copy(
         compact = current.compact,
@@ -471,58 +458,48 @@ internal fun MainActivity.updateToolbarLayout() {
 
 internal fun MainActivity.updateHomeButtonState() {
     uiState.showHomeButton = prefs.getBoolean("show_home_button", true)
+    uiState.homeButtonOnRight = prefs.getBoolean("home_button_right", false)
 }
 
 internal fun MainActivity.updateStripUrlSchemeState() {
-    uiState.stripUrlScheme = prefs.getBoolean(com.jhaiian.clint.util.PREF_STRIP_URL_SCHEME, true)
+    uiState.stripUrlScheme = prefs.getBoolean(PREF_STRIP_URL_SCHEME, true)
 }
 
 internal fun MainActivity.updateSwipeRefreshColors(isIncognito: Boolean) {
-    val chrome = com.jhaiian.clint.customtheme.resolveThemeChrome(
+    val chrome = resolveThemeChrome(
         this,
-        if (com.jhaiian.clint.ui.theme.ThemeMode.isLight(prefs.getString("app_theme", "system") ?: "system")) "light" else "dark",
-        prefs.getString("accent_color", "material_you") ?: "material_you",
-        prefs.getString("surface_intensity", "soft_tint") ?: "soft_tint"
+        if (ThemeMode.isLight(prefs[AppearancePrefs.THEME])) "light" else "dark",
+        prefs[AppearancePrefs.ACCENT],
+        prefs[AppearancePrefs.INTENSITY]
     )
     swipeRefreshView.setProgressBackgroundColorSchemeColor(chrome.cardBackground)
     swipeRefreshView.setColorSchemeColors(chrome.primary)
 }
 
-internal fun MainActivity.hideKeyboard() {
-    hideKeyboardOnly()
-}
-
 private fun MainActivity.hideKeyboardOnly() {
     if (uiState.searchOverlayOpen) closeSearchOverlay()
-    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)
 }
 
-internal fun MainActivity.getThemeColor(attrId: Int): Int {
-    val typedValue = TypedValue()
-    theme.resolveAttribute(attrId, typedValue, true)
-    return typedValue.data
-}
-
 internal fun MainActivity.handleVoiceSearchTap() {
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+    if (isSystemPermissionGranted(Manifest.permission.RECORD_AUDIO)) {
         launchVoiceSearch()
     } else {
-        uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
+        uiState.confirmDialogConfig = ConfirmDialogConfig(
             title = getString(R.string.voice_search_permission_title),
             message = getString(R.string.voice_search_permission_message),
-            positiveLabel = getString(android.R.string.ok),
-            onPositive = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-            negativeLabel = getString(android.R.string.cancel)
+            positiveLabel = getString(R.string.action_ok),
+            onPositive = { requestSystemPermission(Manifest.permission.RECORD_AUDIO) { granted -> if (granted) launchVoiceSearch() } },
+            negativeLabel = getString(R.string.action_cancel)
         )
     }
 }
 
 internal fun MainActivity.launchVoiceSearch() {
-    val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-            android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
     }
     runCatching { voiceSearchLauncher.launch(intent) }.onFailure {
         Toast.makeText(this, getString(R.string.voice_search_not_available), Toast.LENGTH_SHORT).show()

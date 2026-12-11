@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.sheets
+import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.theme.SystemDarkState
 import androidx.compose.material.icons.automirrored.filled.ChromeReaderMode
 import androidx.compose.material.icons.filled.Close
@@ -31,7 +32,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
@@ -68,6 +67,14 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Context
+import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import com.jhaiian.clint.browser.webview.GenericUserAgent
+import com.jhaiian.clint.browser.webview.PageScriptGuard
+import java.net.URL
+import kotlinx.coroutines.CoroutineScope
 
 data class ContentPreviewRequest(
     val url: String,
@@ -91,10 +98,8 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
     val colors = LocalClintColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hideStatusBar = remember { PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_status_bar", false) }
-    val hideSystemNavigation = remember { PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_system_navigation", false) }
 
-    val host = remember(request.url) { runCatching { java.net.URL(request.url).host }.getOrElse { "" } }
+    val host = remember(request.url) { runCatching { URL(request.url).host }.getOrElse { "" } }
 
     var titleText by remember { mutableStateOf(if (request.isReaderMode) request.readerTitle.ifEmpty { host } else if (request.isPage) host else request.url.substringAfterLast("/").substringBefore("?").ifEmpty { request.url }) }
     var urlText by remember { mutableStateOf(if (request.isReaderMode) host.ifEmpty { request.url } else if (request.isPage) request.url else host) }
@@ -107,24 +112,23 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
 
     val quiverGuardPreviewTabId = remember { "preview-" + System.identityHashCode(request) }
 
-    androidx.compose.runtime.LaunchedEffect(request.url, request.isReaderMode, request.isPage) {
+    LaunchedEffect(request.url, request.isReaderMode, request.isPage) {
         if ((request.isReaderMode || request.isPage) && request.url.isNotEmpty()) {
             val faviconUrl = FaviconCache.faviconUrlFor(request.url)
             if (faviconUrl.isNotEmpty()) {
-                FaviconCache.load(context, faviconUrl) { bmp -> if (bmp != null) favicon = bmp }
+                FaviconCache.load(context, faviconUrl, incognito = activity.isIncognitoActive()) { bmp -> if (bmp != null) favicon = bmp }
             }
         }
     }
 
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         onDispose {
             webViewRef?.destroy()
             BlockedRequestCounter.removeTab(quiverGuardPreviewTabId)
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    val sheetState = rememberClintSheetState(
         confirmValueChange = { target -> !(target == SheetValue.Hidden && webViewScrollY > 0) }
     )
 
@@ -134,7 +138,7 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
         containerColor = Color.Transparent,
         dragHandle = {}
     ) {
-        ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
+        ClintDialogStatusBarEffect()
         Column(Modifier.fillMaxSize()) {
             Surface(color = colors.popupBackground) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +146,7 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
                         Image(favicon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(20.dp))
                     } else {
                         Icon(
-                            if (request.isReaderMode) androidx.compose.material.icons.Icons.AutoMirrored.Filled.ChromeReaderMode else androidx.compose.material.icons.Icons.Filled.Public,
+                            if (request.isReaderMode) Icons.AutoMirrored.Filled.ChromeReaderMode else Icons.Filled.Public,
                             contentDescription = null,
                             tint = colors.iconTint,
                             modifier = Modifier.size(20.dp)
@@ -157,10 +161,10 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
                         onDismiss()
                         activity.onPreviewOpenInNewTab(currentUrl)
                     }, modifier = Modifier.size(44.dp)) {
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.link_open_in_new_tab), tint = colors.iconTint)
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.link_open_in_new_tab), tint = colors.iconTint)
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = stringResource(R.string.close_tab), tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close_tab), tint = Color.White)
                     }
                 }
             }
@@ -197,7 +201,7 @@ private fun PreviewWebView(
     request: ContentPreviewRequest,
     activity: MainActivity,
     quiverGuardPreviewTabId: String,
-    scope: kotlinx.coroutines.CoroutineScope,
+    scope: CoroutineScope,
     onWebViewCreated: (WebView) -> Unit,
     onScrollYChanged: (Int) -> Unit,
     onTitleChanged: (String) -> Unit,
@@ -215,9 +219,8 @@ private fun PreviewWebView(
                 update = { wv -> if (!request.isReaderMode) applyPreviewDarkMode(wv.context, wv, systemDark) },
                 factory = { ctx ->
                     val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
-                    val dataSaverEnabled = DataSaverMode.isActive(prefs)
-                    val disableImages = dataSaverEnabled && prefs.getBoolean("data_saver_disable_images", false)
-                    val disableAutoplay = dataSaverEnabled && prefs.getBoolean("data_saver_disable_autoplay", true)
+                    val disableImages = DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_IMAGES)
+                    val disableAutoplay = DataSaverMode.isActive(prefs, DataSaverMode.DISABLE_AUTOPLAY)
                     val wv = WebView(WebAppearance.contentContext(ctx, prefs))
                     onWebViewCreated(wv)
 
@@ -236,13 +239,13 @@ private fun PreviewWebView(
                     }
 
                     if (request.isPage && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                        WebViewCompat.addDocumentStartJavaScript(wv, activity.loadJsAsset("link_touch_tracker.js"), setOf("*"))
+                        PageScriptGuard.add(wv, activity.loadJsAsset("link_touch_tracker.js"), setOf("*"))
                     }
                     if (request.isDesktop && request.isPage && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                        WebViewCompat.addDocumentStartJavaScript(wv, activity.loadJsAsset("desktop_mode.js"), setOf("*"))
+                        PageScriptGuard.add(wv, activity.loadJsAsset("desktop_mode.js"), setOf("*"))
                     }
                     if (disableAutoplay && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                        WebViewCompat.addDocumentStartJavaScript(wv, activity.loadJsAsset("disable_autoplay.js"), setOf("*"))
+                        PageScriptGuard.add(wv, activity.loadJsAsset("disable_autoplay.js"), setOf("*"))
                     }
 
                     if (!request.isReaderMode) applyPreviewDarkMode(ctx, wv, systemDark)
@@ -256,7 +259,7 @@ private fun PreviewWebView(
                         onPageFinishedCallback = { pageUrl ->
                             if (request.isPage) {
                                 val pageTitle = wv.title
-                                val pageHost = runCatching { java.net.URL(pageUrl).host }.getOrElse { "" }
+                                val pageHost = runCatching { URL(pageUrl).host }.getOrElse { "" }
                                 if (!pageTitle.isNullOrEmpty()) onTitleChanged(pageTitle)
                                 if (pageHost.isNotEmpty()) onUrlChanged(pageHost)
                             }
@@ -355,13 +358,13 @@ private fun showPreviewLinkFromWebView(webView: WebView, linkUrl: String, onPrev
     }
 }
 
-private fun buildPreviewUserAgent(context: android.content.Context, isDesktop: Boolean): String {
+private fun buildPreviewUserAgent(context: Context, isDesktop: Boolean): String {
     val defaultUA = WebSettings.getDefaultUserAgent(context)
     val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUA)?.groupValues?.get(1) ?: "134.0.0.0"
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     return when {
         isDesktop -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
-        prefs.getBoolean("custom_user_agent", true) -> com.jhaiian.clint.browser.webview.GenericUserAgent.mobile(defaultUA)
+        prefs.getBoolean("custom_user_agent", true) -> GenericUserAgent.mobile(defaultUA)
         else -> defaultUA
     }
 }
@@ -377,6 +380,6 @@ private fun buildDesktopHeaders(webView: WebView): Map<String, String> {
     )
 }
 
-private fun applyPreviewDarkMode(context: android.content.Context, webView: WebView, systemDark: Boolean) {
+private fun applyPreviewDarkMode(context: Context, webView: WebView, systemDark: Boolean) {
     WebAppearance.applyDarkMode(webView.settings, PreferenceManager.getDefaultSharedPreferences(context), systemDark = systemDark)
 }

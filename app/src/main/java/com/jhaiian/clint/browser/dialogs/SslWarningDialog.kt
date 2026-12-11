@@ -1,9 +1,9 @@
 package com.jhaiian.clint.browser.dialogs
 
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
 import android.net.http.SslError
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +46,7 @@ class SslWarningRequest(
 }
 
 @Composable
-internal fun SslWarningDialog(request: SslWarningRequest, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onDismiss: () -> Unit) {
+internal fun SslWarningDialog(request: SslWarningRequest, onDismiss: () -> Unit) {
     val colors = LocalClintColors.current
 
     DisposableEffect(request) { onDispose { request.cancel() } }
@@ -62,10 +62,9 @@ internal fun SslWarningDialog(request: SslWarningRequest, hideStatusBar: Boolean
 
     ClintDialog(
         title = stringResource(R.string.ssl_warning_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = { request.cancel(); onDismiss() },
         footer = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
+            ClintDialogFooter {
                 TextButton(
                     onClick = { request.proceed(); onDismiss() },
                     modifier = Modifier.weight(1f, fill = false)
@@ -77,9 +76,7 @@ internal fun SslWarningDialog(request: SslWarningRequest, hideStatusBar: Boolean
                         textAlign = TextAlign.End
                     )
                 }
-                TextButton(onClick = { request.cancel(); onDismiss() }) {
-                    Text(stringResource(R.string.action_cancel), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+                ClintDialogButton(stringResource(R.string.action_cancel)) { request.cancel(); onDismiss() }
             }
         }
     ) {

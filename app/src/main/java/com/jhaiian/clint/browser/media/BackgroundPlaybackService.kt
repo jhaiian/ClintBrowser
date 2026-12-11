@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.util.LocaleHelper
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -45,7 +46,7 @@ class BackgroundPlaybackService : LifecycleService() {
             private set
 
         fun start(context: Context) {
-            runCatching {
+            ignoreErrors {
                 ContextCompat.startForegroundService(context, Intent(context, BackgroundPlaybackService::class.java))
             }
         }
@@ -192,7 +193,7 @@ class BackgroundPlaybackService : LifecycleService() {
 
     private fun promote(notification: Notification) {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
-        runCatching {
+        ignoreErrors {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
             promoted = true
         }
@@ -221,7 +222,7 @@ class BackgroundPlaybackService : LifecycleService() {
             .setSmallIcon(R.drawable.ic_notification_24)
             .setContentTitle(session?.title ?: getString(R.string.background_playback_title))
             .setContentText(session?.subtitle.orEmpty())
-            .setContentIntent(contentIntent())
+            .setContentIntent(contentIntent(session?.tabId))
             .setDeleteIntent(serviceIntent(ACTION_STOP, 3))
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -256,10 +257,10 @@ class BackgroundPlaybackService : LifecycleService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    private fun contentIntent(): PendingIntent {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-            ?: Intent(this, MainActivity::class.java)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    private fun contentIntent(tabId: String? = null): PendingIntent {
+        val intent = tabId?.let { BackgroundPlayback.contentIntentFor(it) }
+            ?: (packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return PendingIntent.getActivity(
             this,
             0,
@@ -294,7 +295,7 @@ class BackgroundPlaybackService : LifecycleService() {
 
     private fun unregisterNoisyReceiver() {
         if (!noisyReceiverRegistered) return
-        runCatching { unregisterReceiver(noisyReceiver) }
+        ignoreErrors { unregisterReceiver(noisyReceiver) }
         noisyReceiverRegistered = false
     }
 }

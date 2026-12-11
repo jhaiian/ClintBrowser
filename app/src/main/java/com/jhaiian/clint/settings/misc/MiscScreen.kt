@@ -1,51 +1,35 @@
 package com.jhaiian.clint.settings.misc
-import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
+import com.jhaiian.clint.ui.ClintDialogButton
+import com.jhaiian.clint.ui.ClintDialogFooter
+import com.jhaiian.clint.settings.common.SettingsGroup
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.SettingsRow
 import com.jhaiian.clint.settings.common.SettingsScreenScaffold
-import com.jhaiian.clint.settings.common.SettingsSection
-import com.jhaiian.clint.settings.common.SettingsSectionLabel
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @Composable
-private fun RerunSetupConfirmDialog(hideStatusBar: Boolean, hideSystemNavigation: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun RerunSetupConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalClintColors.current
     ClintDialog(
         title = stringResource(R.string.rerun_setup_confirm_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(
-                Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel), color = colors.secondaryText, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), color = colors.secondaryText, onClick = onDismiss)
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onConfirm) {
-                    Text(stringResource(R.string.action_rerun), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+                ClintDialogButton(stringResource(R.string.action_rerun), onClick = onConfirm)
             }
         }
     ) {
@@ -59,24 +43,16 @@ private fun RerunSetupConfirmDialog(hideStatusBar: Boolean, hideSystemNavigation
 }
 
 @Composable
-private fun RestartEngineConfirmDialog(hideStatusBar: Boolean, hideSystemNavigation: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun RestartEngineConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalClintColors.current
     ClintDialog(
         title = stringResource(R.string.network_restart_confirm_title),
-        hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         footer = {
-            Row(
-                Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel), color = colors.secondaryText, fontWeight = FontWeight.Medium)
-                }
+            ClintDialogFooter {
+                ClintDialogButton(stringResource(R.string.action_cancel), color = colors.secondaryText, onClick = onDismiss)
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onConfirm) {
-                    Text(stringResource(R.string.restart_required_confirm), color = colors.primary, fontWeight = FontWeight.Medium)
-                }
+                ClintDialogButton(stringResource(R.string.restart_required_confirm), onClick = onConfirm)
             }
         }
     ) {
@@ -99,65 +75,41 @@ fun MiscScreen(
     onRerunSetupClick: () -> Unit,
     onRerunSetupConfirm: () -> Unit
 ) {
-    val colors = LocalClintColors.current
-
     SettingsScreenScaffold(
         overlay = {
             if (state.rerunSetupConfirmDialogOpen) {
                 RerunSetupConfirmDialog(
-                    hideStatusBar = state.hideStatusBar, hideSystemNavigation = state.hideSystemNavigation,
                     onConfirm = onRerunSetupConfirm,
                     onDismiss = { state.rerunSetupConfirmDialogOpen = false }
                 )
             }
             if (state.restartEngineConfirmDialogOpen) {
                 RestartEngineConfirmDialog(
-                    hideStatusBar = state.hideStatusBar, hideSystemNavigation = state.hideSystemNavigation,
                     onConfirm = onRestartEngineConfirm,
                     onDismiss = { state.restartEngineConfirmDialogOpen = false }
                 )
             }
         }
     ) {
-        SettingsSectionLabel(stringResource(R.string.misc_section_app))
-        SettingsSection(colors.cardBackground) {
+        SettingsGroup(MiscSettings.APP) {
             SettingsRow(
-                icon = androidx.compose.material.icons.Icons.Filled.Language,
-                title = stringResource(R.string.default_browser_title),
-                summary = state.defaultBrowserSummary,
-                colors = colors,
-                onClick = onDefaultBrowserClick
+                MiscSettings.DEFAULT_BROWSER,
+                onClick = onDefaultBrowserClick,
+                summary = state.defaultBrowserSummary
             )
         }
 
-        SettingsSectionLabel(stringResource(R.string.misc_section_network))
-        SettingsSection(colors.cardBackground) {
+        SettingsGroup(MiscSettings.NETWORK) {
             SettingsRow(
-                icon = androidx.compose.material.icons.Icons.Filled.Autorenew,
-                title = stringResource(R.string.network_auto_recovery_title),
-                summary = stringResource(R.string.network_auto_recovery_summary),
-                colors = colors,
+                MiscSettings.AUTO_RECOVERY,
                 onClick = onNetworkAutoRecoveryClick,
                 trailing = { ClintSwitch(checked = state.networkAutoRecovery) }
             )
-            SettingsRow(
-                icon = androidx.compose.material.icons.Icons.Filled.RestartAlt,
-                title = stringResource(R.string.network_restart_engine_title),
-                summary = stringResource(R.string.network_restart_engine_summary),
-                colors = colors,
-                onClick = onRestartEngineClick
-            )
+            SettingsRow(MiscSettings.RESTART_ENGINE, onClick = onRestartEngineClick)
         }
 
-        SettingsSectionLabel(stringResource(R.string.misc_section_setup))
-        SettingsSection(colors.cardBackground) {
-            SettingsRow(
-                icon = androidx.compose.material.icons.Icons.Filled.Refresh,
-                title = stringResource(R.string.pref_rerun_setup_title),
-                summary = stringResource(R.string.pref_rerun_setup_summary),
-                colors = colors,
-                onClick = onRerunSetupClick
-            )
+        SettingsGroup(MiscSettings.SETUP) {
+            SettingsRow(MiscSettings.RERUN_SETUP, onClick = onRerunSetupClick)
         }
     }
 }

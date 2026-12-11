@@ -1,24 +1,41 @@
 package com.jhaiian.clint.browser.delegates
-import com.jhaiian.clint.browser.webview.*
-import com.jhaiian.clint.browser.MainActivity
 
-import android.os.SystemClock
-import android.webkit.WebView
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.net.Uri
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
+import android.webkit.WebView
+import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.toolbar.BarHidePlan
+import com.jhaiian.clint.browser.webview.ClintWebView
+import com.jhaiian.clint.browser.webview.loadJsAsset
+import kotlin.math.abs
+
+private const val HIDE_THRESHOLD_DP = 24
+private const val SHOW_THRESHOLD_DP = 12
+private const val BAR_ANIMATION_MS = 200L
+private const val BAR_SETTLE_MS = 160L
+private const val BAR_MIN_ANIMATION_MS = 90L
+private const val SNAP_SLOP_DP = 8
+
+private fun MainActivity.barHidePlan(): BarHidePlan? = BarHidePlan.of(prefs)
+
+private fun MainActivity.hiddenFraction(plan: BarHidePlan): Float =
+    plan.leadFraction(uiState.topBarFraction, uiState.bottomBarFraction)
 
 internal fun MainActivity.setupSwipeRefresh() {
     swipeRefreshView.canChildScrollUpCallback = {
-        swipeGuardBlocked || isShortVideoFeed() || canvasTouchActive || run {
+        swipeGuardBlocked || uiState.shortcutOverrides?.pullToRefreshOff == true || isShortVideoFeed() || canvasTouchActive || run {
             val wv = tabManager.activeTab?.webView
-            val mode = prefs.getString("scroll_hide_mode", "off") ?: "off"
-            val barsHiddenByScrolling = !hasWebBottomNav && mode != "off" && uiState.topBarFraction >= 1f
+            val barsHiddenByScrolling = !hasWebBottomNav && barHidePlan() != null && uiState.topBarFraction >= 1f
             wv != null && (barsHiddenByScrolling || wv.canScrollVertically(-1) || nestedScrollActive)
         }
     }
     swipeRefreshView.touchVerdictCallback = { downTime ->
-        (tabManager.activeTab?.webView as? ClintWebView)?.pullToRefreshVerdict(downTime)
+        tabManager.activeTab?.webView?.pullToRefreshVerdict(downTime)
     }
     updateSwipeRefreshColors(uiState.isIncognito)
     swipeRefreshView.apply {
@@ -51,159 +68,84 @@ internal fun MainActivity.updateMainContentInsets() {
     val findBottom = if (find.open && !find.barAtTop) find.barHeightPx else 0
     swipeRefreshView.setPadding(0, visibleTop + findTop, 0, maxOf(visibleBottom, uiState.imeInsetPx) + findBottom)
     webContainer.translationY = if (topCollapsed) (1f - uiState.topBarFraction) * contentBarHeight else 0f
-    val mode = prefs.getString("scroll_hide_mode", "off") ?: "off"
-    val position = prefs.getString("address_bar_position", "top") ?: "top"
-    val barsHidden = mode != "off" && when (mode) {
-        "search_bar" -> if (position == "bottom") uiState.bottomBarFraction >= 1f else uiState.topBarFraction >= 1f
-        "navigation_bar" -> uiState.bottomBarFraction >= 1f
-        else -> uiState.topBarFraction >= 1f
-    }
-    swipeRefreshView.isEnabled = !barsHidden
+    val plan = barHidePlan()
+    swipeRefreshView.isEnabled = plan == null || hiddenFraction(plan) < 1f
 }
 
-private const val HIDE_THRESHOLD_DP = 24
-private const val SHOW_THRESHOLD_DP = 12
-private const val BAR_ANIMATION_MS = 200L
-private const val BAR_SETTLE_MS = 160L
-private const val BAR_MIN_ANIMATION_MS = 90L
-private const val SNAP_SLOP_DP = 8
+internal fun MainActivity.showBars(animated: Boolean) = animateBars(0f, top = true, bottom = true, animated = animated)
 
-private fun scrollHidesTop(mode: String, position: String): Boolean = when (mode) {
-    "search_bar" -> position != "bottom"
-    "both" -> true
-    else -> false
+internal fun MainActivity.resetBars() {
+    nestedScrollActive = false
+    canvasTouchActive = false
+    hasWebBottomNav = false
+    showBars(animated = false)
 }
 
-private fun scrollHidesBottom(mode: String, position: String): Boolean = when (mode) {
-    "search_bar" -> position == "bottom"
-    "navigation_bar", "both" -> true
-    else -> false
+internal fun MainActivity.remeasureBars() {
+    uiState.topBarFullHeightPx = 0
+    uiState.bottomBarFullHeightPx = 0
+    showBars(animated = false)
 }
 
-private fun MainActivity.scrollHideFraction(mode: String, position: String): Float = when (mode) {
-    "search_bar" -> if (position == "bottom") uiState.bottomBarFraction else uiState.topBarFraction
-    else -> uiState.bottomBarFraction
-}
-
-private fun MainActivity.scrollHideRangePx(mode: String, position: String): Int {
-    val top = if (scrollHidesTop(mode, position)) (uiState.topBarFullHeightPx - uiState.statusBarInsetPx).coerceAtLeast(0) else 0
-    val bottom = if (scrollHidesBottom(mode, position)) (uiState.bottomBarFullHeightPx - maxOf(uiState.systemNavInsetPx, uiState.imeInsetPx)).coerceAtLeast(0) else 0
+private fun MainActivity.hideRangePx(plan: BarHidePlan): Int {
+    val top = if (plan.hidesTop) (uiState.topBarFullHeightPx - uiState.statusBarInsetPx).coerceAtLeast(0) else 0
+    val bottom = if (plan.hidesBottom) (uiState.bottomBarFullHeightPx - maxOf(uiState.systemNavInsetPx, uiState.imeInsetPx)).coerceAtLeast(0) else 0
     return maxOf(top, bottom)
 }
 
-private fun MainActivity.setScrollHideFraction(mode: String, position: String, fraction: Float) {
-    if (bottomBarAnimator2?.isRunning == true) bottomBarAnimator2?.cancel()
-    when (mode) {
-        "search_bar" -> if (position == "bottom") uiState.bottomBarFraction = fraction else uiState.topBarFraction = fraction
-        "navigation_bar" -> uiState.bottomBarFraction = fraction
-        "both" -> {
-            uiState.topBarFraction = fraction
-            uiState.bottomBarFraction = fraction
-        }
-    }
+private fun MainActivity.barsSettledHidden(plan: BarHidePlan): Boolean =
+    if (uiState.topBarAnimating || uiState.bottomBarAnimating) uiState.barsTargetHidden else hiddenFraction(plan) >= 1f
+
+private fun MainActivity.dragBarsTo(plan: BarHidePlan, fraction: Float) {
+    barAnimator?.cancel()
+    if (plan.hidesTop) uiState.topBarFraction = fraction
+    if (plan.hidesBottom) uiState.bottomBarFraction = fraction
     uiState.barsTargetHidden = fraction >= 1f
     updateMainContentInsets()
 }
 
-private fun MainActivity.scrollHideSettledHidden(mode: String, position: String): Boolean {
-    val topAnimating = uiState.topBarAnimating
-    val bottomAnimating = uiState.bottomBarAnimating
-    if (topAnimating || bottomAnimating) return uiState.barsTargetHidden
-    return when (mode) {
-        "search_bar" -> if (position == "bottom") uiState.bottomBarFraction >= 1f else uiState.topBarFraction >= 1f
-        else -> uiState.bottomBarFraction >= 1f
+private fun MainActivity.animateBars(plan: BarHidePlan, target: Float) =
+    animateBars(target, top = plan.hidesTop, bottom = plan.hidesBottom, animated = true)
+
+private fun MainActivity.animateBars(target: Float, top: Boolean, bottom: Boolean, animated: Boolean) {
+    barAnimator?.cancel()
+    val measured = (top && uiState.topBarFullHeightPx > 0) || (bottom && uiState.bottomBarFullHeightPx > 0)
+    if (!animated || !measured) {
+        if (top) uiState.topBarFraction = target
+        if (bottom) uiState.bottomBarFraction = target
+        updateMainContentInsets()
+        return
     }
-}
-
-private fun MainActivity.animateScrollHideBars(mode: String, position: String, target: Float) {
-    when (mode) {
-        "search_bar" -> if (position == "bottom") animateBottomBarOnlyTo(target) else animateTopBarOnlyTo(target)
-        "navigation_bar" -> animateBottomBarOnlyTo(target)
-        "both" -> animateBottomBarTo(target)
-    }
-}
-
-internal fun MainActivity.setTopBarFraction(fraction: Float) {
-    uiState.topBarFraction = fraction
-    updateMainContentInsets()
-}
-
-internal fun MainActivity.setBottomBarFraction(fraction: Float) {
-    uiState.bottomBarFraction = fraction
-    updateMainContentInsets()
-}
-
-private fun MainActivity.runBarAnimation(
-    target: Float,
-    start: Float,
-    top: Boolean,
-    bottom: Boolean
-) {
+    val moveTop = top && uiState.topBarFraction != target
+    val moveBottom = bottom && uiState.bottomBarFraction != target
+    if (!moveTop && !moveBottom) return
+    val start = if (moveBottom) uiState.bottomBarFraction else uiState.topBarFraction
     uiState.barsTargetHidden = target >= 1f
-    uiState.topBarAnimating = top
-    uiState.bottomBarAnimating = bottom
+    uiState.topBarAnimating = moveTop
+    uiState.bottomBarAnimating = moveBottom
     val animator = ValueAnimator.ofFloat(start, target).apply {
-        duration = (BAR_ANIMATION_MS * kotlin.math.abs(target - start)).toLong().coerceAtLeast(BAR_MIN_ANIMATION_MS)
+        duration = (BAR_ANIMATION_MS * abs(target - start)).toLong().coerceAtLeast(BAR_MIN_ANIMATION_MS)
         interpolator = DecelerateInterpolator(1.5f)
         addUpdateListener { anim ->
             val f = anim.animatedValue as Float
-            if (top) uiState.topBarFraction = f
-            if (bottom) uiState.bottomBarFraction = f
+            if (moveTop) uiState.topBarFraction = f
+            if (moveBottom) uiState.bottomBarFraction = f
             updateMainContentInsets()
         }
-        doOnEnd {
-            uiState.topBarAnimating = false
-            uiState.bottomBarAnimating = false
-            updateMainContentInsets()
-        }
+        addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                uiState.topBarAnimating = false
+                uiState.bottomBarAnimating = false
+                updateMainContentInsets()
+            }
+        })
     }
-    bottomBarAnimator2 = animator
+    barAnimator = animator
     updateMainContentInsets()
     animator.start()
 }
 
-internal fun MainActivity.animateBottomBarTo(targetFraction: Float, animated: Boolean = true) {
-    bottomBarAnimator2?.cancel()
-    if (!animated || (uiState.topBarFullHeightPx == 0 && uiState.bottomBarFullHeightPx == 0)) {
-        setTopBarFraction(targetFraction)
-        setBottomBarFraction(targetFraction)
-        return
-    }
-    val startFraction = uiState.bottomBarFraction
-    if (startFraction == targetFraction) return
-    runBarAnimation(targetFraction, startFraction, top = true, bottom = true)
-}
-
-internal fun MainActivity.animateTopBarOnlyTo(targetFraction: Float, animated: Boolean = true) {
-    bottomBarAnimator2?.cancel()
-    if (!animated || uiState.topBarFullHeightPx == 0) {
-        setTopBarFraction(targetFraction)
-        return
-    }
-    val startFraction = uiState.topBarFraction
-    if (startFraction == targetFraction) return
-    runBarAnimation(targetFraction, startFraction, top = true, bottom = false)
-}
-
-internal fun MainActivity.animateBottomBarOnlyTo(targetFraction: Float, animated: Boolean = true) {
-    bottomBarAnimator2?.cancel()
-    if (!animated || uiState.bottomBarFullHeightPx == 0) {
-        setBottomBarFraction(targetFraction)
-        return
-    }
-    val startFraction = uiState.bottomBarFraction
-    if (startFraction == targetFraction) return
-    runBarAnimation(targetFraction, startFraction, top = false, bottom = true)
-}
-
-private fun ValueAnimator.doOnEnd(action: () -> Unit) {
-    addListener(object : android.animation.AnimatorListenerAdapter() {
-        override fun onAnimationEnd(animation: android.animation.Animator) { action() }
-    })
-}
-
-internal fun MainActivity.attachScrollListener(webView: WebView) {
-    val clintWebView = webView as? ClintWebView ?: return
+internal fun MainActivity.attachScrollListener(webView: ClintWebView) {
     val density = resources.displayMetrics.density
     val hideThresholdPx = (HIDE_THRESHOLD_DP * density).toInt()
     val showThresholdPx = (SHOW_THRESHOLD_DP * density).toInt()
@@ -213,37 +155,48 @@ internal fun MainActivity.attachScrollListener(webView: WebView) {
     var touching = false
     var gestureTravel = 0f
     var lastDirection = 0
+    var scrollDirection = 0
+    var lastTouchY = Float.NaN
 
-    fun activeMode(): String? {
-        val mode = prefs.getString("scroll_hide_mode", "off") ?: "off"
-        if (mode == "off" || uiState.isFullscreen || clintWebView !== tabManager.activeTab?.webView) return null
-        return mode
+    fun activePlan(): BarHidePlan? =
+        barHidePlan()?.takeIf { !uiState.isFullscreen && webView === tabManager.activeTab?.webView }
+
+    fun dragWithFinger(plan: BarHidePlan, dy: Float): Float {
+        val range = hideRangePx(plan)
+        if (range <= 0) return 0f
+        val current = hiddenFraction(plan)
+        val next = (current + dy / range).coerceIn(0f, 1f)
+        if (next == current) return 0f
+        gestureTravel += abs(dy)
+        lastDirection = if (dy > 0f) 1 else -1
+        val dispatchedTop = webContainer.top + webContainer.translationY
+        dragBarsTo(plan, next)
+        return dispatchedTop - (swipeRefreshView.paddingTop + webContainer.translationY)
     }
 
-    fun handleDrag(mode: String, position: String, delta: Int) {
-        val range = scrollHideRangePx(mode, position)
-        if (range <= 0) return
-        gestureTravel += kotlin.math.abs(delta)
-        lastDirection = if (delta > 0) 1 else -1
-        val current = scrollHideFraction(mode, position)
-        val next = (current + delta.toFloat() / range).coerceIn(0f, 1f)
-        if (next != current) setScrollHideFraction(mode, position, next)
+    fun handleTouchMove(ev: MotionEvent): Float {
+        val y = ev.rawY
+        val dy = if (lastTouchY.isNaN()) 0f else lastTouchY - y
+        lastTouchY = y
+        if (ev.pointerCount > 1 || dy == 0f) return 0f
+        if ((if (dy > 0f) 1 else -1) != scrollDirection) return 0f
+        val plan = activePlan() ?: return 0f
+        return dragWithFinger(plan, dy)
     }
 
     fun handleScroll(scrollY: Int, oldScrollY: Int) {
-        val mode = activeMode() ?: return
-        val position = prefs.getString("address_bar_position", "top") ?: "top"
+        val plan = activePlan() ?: return
         val delta = scrollY - oldScrollY
         if (touching) {
-            if (delta != 0) handleDrag(mode, position, delta)
+            if (delta != 0) scrollDirection = if (delta > 0) 1 else -1
             return
         }
-        val hidden = scrollHideSettledHidden(mode, position)
+        val hidden = barsSettledHidden(plan)
         val now = SystemClock.uptimeMillis()
         if (scrollY <= 0) {
             accumulated = 0
-            if (hidden || scrollHideFraction(mode, position) > 0f) {
-                animateScrollHideBars(mode, position, 0f)
+            if (hidden || hiddenFraction(plan) > 0f) {
+                animateBars(plan, 0f)
                 settleUntil = now + BAR_ANIMATION_MS + BAR_SETTLE_MS
             }
             return
@@ -259,16 +212,15 @@ internal fun MainActivity.attachScrollListener(webView: WebView) {
         if (shouldHide || shouldShow) {
             accumulated = 0
             settleUntil = now + BAR_ANIMATION_MS + BAR_SETTLE_MS
-            animateScrollHideBars(mode, position, if (shouldHide) 1f else 0f)
+            animateBars(plan, if (shouldHide) 1f else 0f)
         }
     }
 
     fun settle() {
-        val mode = activeMode() ?: return
-        val position = prefs.getString("address_bar_position", "top") ?: "top"
-        val current = scrollHideFraction(mode, position)
+        val plan = activePlan() ?: return
+        val current = hiddenFraction(plan)
         val target = when {
-            !clintWebView.canScrollVertically(-1) -> 0f
+            !webView.canScrollVertically(-1) -> 0f
             current <= 0f || current >= 1f -> return
             gestureTravel < snapSlopPx -> if (current >= 0.5f) 1f else 0f
             lastDirection > 0 -> 1f
@@ -277,24 +229,34 @@ internal fun MainActivity.attachScrollListener(webView: WebView) {
         if (target == current) return
         accumulated = 0
         settleUntil = SystemClock.uptimeMillis() + BAR_ANIMATION_MS + BAR_SETTLE_MS
-        animateScrollHideBars(mode, position, target)
+        animateBars(plan, target)
     }
 
-    clintWebView.touchObserver = { ev ->
+    webView.touchObserver = { ev ->
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
                 gestureTravel = 0f
                 lastDirection = 0
+                scrollDirection = 0
+                lastTouchY = ev.rawY
                 accumulated = 0
+                0f
+            }
+            MotionEvent.ACTION_MOVE -> if (touching) handleTouchMove(ev) else 0f
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                lastTouchY = Float.NaN
+                0f
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 touching = false
                 settle()
+                0f
             }
+            else -> 0f
         }
     }
-    clintWebView.scrollListener = { scrollY, oldScrollY -> handleScroll(scrollY, oldScrollY) }
+    webView.scrollListener = { scrollY, oldScrollY -> handleScroll(scrollY, oldScrollY) }
 }
 
 internal fun MainActivity.injectScrollTracker(webView: WebView) {
@@ -313,7 +275,7 @@ private val TIKTOK_FEED_PATH = Regex("^/?$|^/(foryou|following|friends|explore|l
 
 internal fun MainActivity.isShortVideoFeed(): Boolean {
     val url = tabManager.activeTab?.webView?.url ?: return false
-    val uri = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return false
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
     val host = uri.host?.lowercase() ?: return false
     val path = uri.path.orEmpty()
     fun onHost(domain: String) = host == domain || host.endsWith(".$domain")

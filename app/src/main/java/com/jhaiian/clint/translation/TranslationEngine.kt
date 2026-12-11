@@ -8,6 +8,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import android.webkit.RenderProcessGoneDetail
 
 internal object TranslationEngine {
 
@@ -208,7 +210,7 @@ internal object TranslationEngine {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
-            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (webView === view) {
                     webView = null
                     ready = null
@@ -216,7 +218,7 @@ internal object TranslationEngine {
                     loadedKey = null
                     failPending()
                 }
-                runCatching { view.destroy() }
+                ignoreErrors { view.destroy() }
                 return true
             }
         }

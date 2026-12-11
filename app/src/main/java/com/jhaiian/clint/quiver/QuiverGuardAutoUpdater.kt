@@ -22,6 +22,7 @@ import com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import com.jhaiian.clint.util.RemoteUpdateEvent
 
 internal object QuiverGuardAutoUpdater {
 
@@ -77,7 +78,7 @@ internal object QuiverGuardAutoUpdater {
 
             var anyUpdated = false
             FilterListUpdateChecker.checkAndUpdateAll(appContext, due).collect { event ->
-                if (event !is FilterListUpdateEvent.ItemComplete) return@collect
+                if (event !is RemoteUpdateEvent.Complete) return@collect
                 when (val result = event.result) {
                     is FilterListUpdateItemResult.Updated -> {
                         database.updateDownloadResult(

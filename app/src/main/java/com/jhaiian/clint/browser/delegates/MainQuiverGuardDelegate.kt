@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.withContext
+import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 
 internal fun MainActivity.observeQuiverGuardCounter() {
     BlockedRequestCounter.activeTabCount
@@ -39,7 +40,7 @@ internal fun MainActivity.showQuiverGuardRecompileRequiredDialog(reason: QuiverG
         QuiverGuardEngine.PreloadResult.FLATBUFFER_PARSING_ERROR -> R.string.quiver_guard_recompile_reason_flatbuffer_error
         else -> R.string.quiver_guard_recompile_reason_unknown
     }
-    uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
+    uiState.confirmDialogConfig = ConfirmDialogConfig(
         title = getString(R.string.quiver_guard_recompile_required_title),
         message = getString(messageRes),
         cancelable = false,

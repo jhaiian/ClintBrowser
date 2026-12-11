@@ -1,23 +1,15 @@
 package com.jhaiian.clint.quiver
 
 import android.content.Context
-import android.os.SystemClock
-import android.webkit.WebSettings
 import com.jhaiian.clint.R
-import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.util.RemoteTextFetch
+import com.jhaiian.clint.util.RemoteUpdateEvent
+import com.jhaiian.clint.util.remoteItemUpdates
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.Request
 import java.io.File
-import java.io.FileOutputStream
 
 sealed class FilterListUpdateItemResult {
 
@@ -34,25 +26,7 @@ sealed class FilterListUpdateItemResult {
     data class Failed(val filterList: FilterList, val message: String) : FilterListUpdateItemResult()
 }
 
-sealed class FilterListUpdateEvent {
-    data class CheckingList(
-        val filterList: FilterList,
-        val index: Int,
-        val total: Int
-    ) : FilterListUpdateEvent()
-    data class DownloadingList(
-        val filterList: FilterList,
-        val bytesRead: Long,
-        val totalBytes: Long
-    ) : FilterListUpdateEvent()
-    data class ItemComplete(val result: FilterListUpdateItemResult) : FilterListUpdateEvent()
-}
-
 internal object FilterListUpdateChecker {
-
-    private const val MIN_VALID_FILE_BYTES = 100L
-    private const val MIN_VALID_LINE_COUNT = 3
-    private const val PROGRESS_EMIT_INTERVAL_MS = 80L
 
     private val updateMutex = Mutex()
 
@@ -60,24 +34,12 @@ internal object FilterListUpdateChecker {
         context: Context,
         filterLists: List<FilterList>,
         forceUpdate: Boolean = false
-    ): Flow<FilterListUpdateEvent> = flow {
+    ): Flow<RemoteUpdateEvent<FilterList, FilterListUpdateItemResult>> {
         val appContext = context.applicationContext
-        val downloadedLists = filterLists.filter { it.isDownloaded && !it.isLocal }
-        val total = downloadedLists.size
-
-        for ((index, filterList) in downloadedLists.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            emit(FilterListUpdateEvent.CheckingList(filterList, index, total))
-
-            val result = updateMutex.withLock {
-                tryCheckAndUpdate(appContext, filterList, forceUpdate) { bytesRead, totalBytes ->
-                    emit(FilterListUpdateEvent.DownloadingList(filterList, bytesRead, totalBytes))
-                }
-            }
-            currentCoroutineContext().ensureActive()
-            emit(FilterListUpdateEvent.ItemComplete(result))
+        return remoteItemUpdates(filterLists.filter { it.isDownloaded && !it.isLocal }) { filterList, onProgress ->
+            updateMutex.withLock { tryCheckAndUpdate(appContext, filterList, forceUpdate, onProgress) }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private suspend fun tryCheckAndUpdate(
         context: Context,
@@ -89,138 +51,47 @@ internal object FilterListUpdateChecker {
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.update.part")
 
         return try {
-            val userAgent = WebSettings.getDefaultUserAgent(context)
-
-            val requestBuilder = Request.Builder()
-                .url(filterList.downloadUrl)
-                .header("User-Agent", userAgent)
-                .header("Accept", "text/plain, */*;q=0.8")
-
-            if (!forceUpdate) {
-                if (!filterList.etag.isNullOrBlank()) {
-                    requestBuilder.header("If-None-Match", filterList.etag)
-                } else if (!filterList.lastModified.isNullOrBlank()) {
-                    requestBuilder.header("If-Modified-Since", filterList.lastModified)
-                }
-            }
-
-            val call = ClintDownloadManager.httpClient.newCall(requestBuilder.build())
-            currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
-
-            call.execute().use { response ->
-                if (response.code == 304) {
-                    return FilterListUpdateItemResult.UpToDate(filterList)
-                }
-
-                if (!response.isSuccessful) {
-                    return FilterListUpdateItemResult.Failed(
-                        filterList,
-                        context.getString(R.string.quiver_guard_download_error_http, response.code)
-                    )
-                }
-
-                val body = response.body
-
-                val responseEtag = response.header("ETag")
-                val responseLastModified = response.header("Last-Modified")
-
-                if (!forceUpdate &&
-                    !responseEtag.isNullOrBlank() &&
-                    responseEtag == filterList.etag &&
-                    !filterList.etag.isNullOrBlank()
-                ) {
-                    return FilterListUpdateItemResult.UpToDate(filterList)
-                }
-
-                val totalBytes = body.contentLength()
-                var bytesRead = 0L
-                var lastEmitMillis = 0L
-                tempFile.parentFile?.mkdirs()
-                onDownloadProgress(0L, totalBytes)
-
-                body.byteStream().use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        val buffer = ByteArray(8 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            bytesRead += read
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastEmitMillis >= PROGRESS_EMIT_INTERVAL_MS) {
-                                lastEmitMillis = now
-                                onDownloadProgress(bytesRead, totalBytes)
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-
-                if (!isValidFilterFile(tempFile)) {
-                    tempFile.delete()
-                    return FilterListUpdateItemResult.Failed(
-                        filterList,
-                        context.getString(R.string.filter_list_update_validation_failed, filterList.name)
-                    )
-                }
-
-                val newRuleCount = countFilterRules(tempFile)
-                val newFileSize = tempFile.length()
-
-                if (targetFile.exists()) targetFile.delete()
-                if (!tempFile.renameTo(targetFile)) {
-                    tempFile.copyTo(targetFile, overwrite = true)
-                    tempFile.delete()
-                }
-
-                FilterListUpdateItemResult.Updated(
-                    filterList,
-                    newRuleCount,
-                    newFileSize,
-                    responseEtag,
-                    responseLastModified
+            tempFile.parentFile?.mkdirs()
+            val validators = if (forceUpdate) null else RemoteTextFetch.Validators(filterList.etag, filterList.lastModified)
+            val fetched = tempFile.outputStream().use { output ->
+                RemoteTextFetch.fetchIfChanged(
+                    filterList.downloadUrl,
+                    FilterListDownloader.requestHeaders(context),
+                    validators,
+                    output,
+                    onDownloadProgress
                 )
             }
+            if (fetched == null) {
+                tempFile.delete()
+                return FilterListUpdateItemResult.UpToDate(filterList)
+            }
+
+            val analysis = FilterListContentValidator.validate(tempFile)
+            if (analysis == null) {
+                tempFile.delete()
+                return FilterListUpdateItemResult.Failed(
+                    filterList,
+                    context.getString(R.string.filter_list_update_validation_failed, filterList.name)
+                )
+            }
+
+            val newFileSize = tempFile.length()
+            FilterListDownloader.install(tempFile, targetFile)
+
+            FilterListUpdateItemResult.Updated(
+                filterList,
+                analysis.ruleCount,
+                newFileSize,
+                fetched.etag,
+                fetched.lastModified
+            )
         } catch (e: CancellationException) {
             tempFile.delete()
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             tempFile.delete()
-            FilterListUpdateItemResult.Failed(
-                filterList,
-                context.getString(R.string.quiver_guard_download_error_network)
-            )
+            FilterListUpdateItemResult.Failed(filterList, RemoteTextFetch.errorMessage(context, e))
         }
-    }
-
-    private fun isValidFilterFile(file: File): Boolean {
-        if (!file.exists() || file.length() < MIN_VALID_FILE_BYTES) return false
-        var lineCount = 0
-        return try {
-            file.bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    if (line.isNotBlank()) lineCount++
-                    if (lineCount >= MIN_VALID_LINE_COUNT) return@useLines
-                }
-            }
-            lineCount > 0
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun countFilterRules(file: File): Long {
-        var count = 0L
-        file.bufferedReader().useLines { lines ->
-            for (line in lines) {
-                val trimmed = line.trim()
-                if (trimmed.isEmpty()) continue
-                if (trimmed.startsWith("!")) continue
-                if (trimmed.startsWith("[") && trimmed.endsWith("]")) continue
-                count++
-            }
-        }
-        return count
     }
 }

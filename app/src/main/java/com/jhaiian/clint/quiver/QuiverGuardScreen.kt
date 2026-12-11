@@ -1,24 +1,9 @@
 package com.jhaiian.clint.quiver
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Update
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 
-import com.jhaiian.clint.R
-
+import android.icu.text.CompactDecimalFormat
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,12 +11,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,19 +28,43 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.GppGood
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import com.jhaiian.clint.ui.ClintSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,30 +74,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.text.format.DateFormat
-import com.jhaiian.clint.settings.common.SettingsRow
+import com.jhaiian.clint.R
+import com.jhaiian.clint.quiver.engine.BlockedRequestCounter
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
-import com.jhaiian.clint.ui.rememberClintFavicon
+import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.listscreen.ListFastScroller
-import com.jhaiian.clint.ui.listscreen.SelectionOptionsMenu
 import com.jhaiian.clint.ui.listscreen.ListSortKey
-import com.jhaiian.clint.ui.listscreen.SortMenu
 import com.jhaiian.clint.ui.listscreen.ListSortOrder
+import com.jhaiian.clint.ui.listscreen.SelectionOptionsMenu
+import com.jhaiian.clint.ui.listscreen.SortMenu
+import com.jhaiian.clint.ui.rememberClintFavicon
+import com.jhaiian.clint.ui.status.FilterListItemOptionsMenu
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatFileSize
 import java.text.NumberFormat
 import java.util.Date
+
+private val GroupOuterRadius = 20.dp
+private val GroupInnerRadius = 6.dp
 
 @Composable
 fun QuiverGuardScreen(
@@ -124,12 +146,19 @@ fun QuiverGuardScreen(
     val displayed = remember(state.filterLists, state.searchQuery, state.sortKey, state.sortOrder) {
         filterAndSortFilterLists(state.filterLists, state.searchQuery, state.sortKey, state.sortOrder)
     }
+    val activeLists = remember(state.filterLists) { state.filterLists.filter { it.isEnabled && it.isDownloaded } }
+    val manualRules = if (state.manualFilterSummary.isEnabled) state.manualFilterSummary.ruleCount.toLong() else 0L
+    val ruleTotal = activeLists.sumOf { it.ruleCount } + manualRules
+    val blockedCount by BlockedRequestCounter.globalCount.collectAsState()
     val listState = rememberLazyListState()
+    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val dirty = state.isConfigurationDirty()
     val locked = state.isCompileRunning || state.isUpdateRunning
     val fastScrollerInteractive = !state.isSearchMode && state.sortKey == ListSortKey.TITLE
-    val showDeleteFab = state.isInSelectionMode && state.selectedIds.isNotEmpty()
+    val showDeleteFab = state.isInSelectionMode && state.selectedKeys.isNotEmpty()
     val showPrimaryFab = !state.isInSelectionMode
+    val bannerText = state.bannerText
+    val headerItemCount = if (bannerText != null) 4 else 3
 
     fun handleBack() {
         when {
@@ -145,8 +174,8 @@ fun QuiverGuardScreen(
             QuiverGuardToolbar(
                 state = state,
                 onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed) },
-                onInvertSelection = { state.invertSelection(displayed) },
+                onSelectAll = { state.selectAll(displayed.map { it.id }) },
+                onInvertSelection = { state.invertSelection(displayed.map { it.id }) },
                 onRefreshClick = onRefreshClick,
                 onFilterListActionsClick = onFilterListActionsClick,
                 onSelectionCheckUpdate = onSelectionCheckUpdate,
@@ -163,44 +192,50 @@ fun QuiverGuardScreen(
             )
             HorizontalDivider(color = colors.divider, thickness = 1.dp)
 
-            state.bannerText?.let { message ->
-                Row(
-                    Modifier.fillMaxWidth().background(colors.colorErrorContainer).padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Warning, contentDescription = null, tint = colors.colorError, modifier = Modifier.size(20.dp))
-                    Text(message, color = colors.colorOnErrorContainer, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
-                }
-            }
-
-            MasterSwitchRow(masterEnabled = state.masterEnabled, onToggle = onMasterToggle)
-            AutoUpdateSwitchRow(
-                autoUpdateEnabled = state.autoUpdateEnabled,
-                masterEnabled = state.masterEnabled,
-                onToggle = onAutoUpdateToggle
-            )
-
-            Text(
-                stringResource(R.string.quiver_guard_section_filter_lists),
-                color = colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp).alpha(if (state.masterEnabled) 1f else 0.38f)
-            )
-
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AdaptiveWidthContainer(maxContentWidth) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp)) {
-                        item(key = "manual_filter") {
-                            ManualFilterRow(
-                                summary = state.manualFilterSummary,
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp)
+                    ) {
+                        if (bannerText != null) {
+                            item(key = "banner") { QuiverGuardBanner(bannerText) }
+                        }
+                        item(key = "hero") {
+                            QuiverGuardHero(
                                 masterEnabled = state.masterEnabled,
-                                interactionLocked = locked,
-                                onClick = onManualFilterClick
+                                activeListCount = activeLists.size,
+                                ruleTotal = ruleTotal,
+                                blockedCount = blockedCount,
+                                onToggle = onMasterToggle
                             )
                         }
-                        items(displayed, key = { it.id }) { filterList ->
+                        item(key = "tools") {
+                            QuiverGuardToolTiles(
+                                autoUpdateEnabled = state.autoUpdateEnabled,
+                                manualFilterSummary = state.manualFilterSummary,
+                                masterEnabled = state.masterEnabled,
+                                interactionLocked = locked,
+                                onAutoUpdateToggle = onAutoUpdateToggle,
+                                onManualFilterClick = onManualFilterClick
+                            )
+                        }
+                        item(key = "lists_header") {
+                            FilterListsHeader(
+                                activeCount = activeLists.size,
+                                totalCount = state.filterLists.size,
+                                masterEnabled = state.masterEnabled
+                            )
+                        }
+                        if (displayed.isEmpty() && state.searchQuery.isNotBlank()) {
+                            item(key = "search_empty") { FilterListSearchEmpty(state.searchQuery.trim()) }
+                        }
+                        itemsIndexed(displayed, key = { _, filterList -> filterList.id }) { index, filterList ->
                             FilterListRow(
                                 filterList = filterList,
-                                isSelected = filterList.id in state.selectedIds,
+                                shape = groupedShape(index, displayed.size),
+                                isSelected = filterList.id in state.selectedKeys,
                                 isDownloading = filterList.id in state.downloadingIds,
                                 masterEnabled = state.masterEnabled,
                                 interactionLocked = locked,
@@ -208,13 +243,7 @@ fun QuiverGuardScreen(
                                 onClick = {
                                     if (state.isInSelectionMode) state.toggleSelection(filterList.id) else onItemClick(filterList)
                                 },
-                                onLongClick = {
-                                    if (!state.isInSelectionMode) {
-                                        state.enterSelectionWith(filterList.id)
-                                    } else if (filterList.id !in state.selectedIds) {
-                                        state.selectedIds = state.selectedIds + filterList.id
-                                    }
-                                },
+                                onLongClick = { state.enterSelectionWith(filterList.id) },
                                 onCheckUpdate = { onItemCheckUpdate(filterList) },
                                 onForceUpdate = { onItemForceUpdate(filterList) },
                                 onRemove = { onItemRemove(filterList) },
@@ -226,18 +255,18 @@ fun QuiverGuardScreen(
                     }
                     ListFastScroller(
                         listState = listState,
-                        itemCount = displayed.size + 1,
+                        itemCount = displayed.size,
                         isInteractive = fastScrollerInteractive,
-                        sectionLetterAt = { index ->
-                            if (index == 0) "#" else sectionLetterForFilterList(displayed[index - 1], state.sortKey)
-                        },
-                        modifier = Modifier.fillMaxSize()
+                        sectionLetterAt = { index -> sectionLetterForFilterList(displayed[index], state.sortKey) },
+                        modifier = Modifier.fillMaxSize(),
+                        headerItemCount = headerItemCount
                     )
                 }
 
-                QuiverGuardFabMenu(
+                QuiverGuardFab(
                     isOpen = state.isFabMenuOpen,
                     dirty = dirty,
+                    expanded = dirty || state.isFabMenuOpen || atTop,
                     enabled = state.masterEnabled && !locked,
                     showDeleteFab = showDeleteFab,
                     showPrimaryFab = showPrimaryFab,
@@ -253,35 +282,399 @@ fun QuiverGuardScreen(
     }
 }
 
+private fun groupedShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) GroupOuterRadius else GroupInnerRadius
+    val bottom = if (index == count - 1) GroupOuterRadius else GroupInnerRadius
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @Composable
-private fun MasterSwitchRow(masterEnabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun QuiverGuardBanner(message: String) {
     val colors = LocalClintColors.current
-    SettingsRow(
-        icon = androidx.compose.material.icons.Icons.Filled.Security,
-        title = stringResource(R.string.quiver_guard_master_switch_title),
-        summary = stringResource(R.string.quiver_guard_description),
-        colors = colors,
-        onClick = { onToggle(!masterEnabled) },
-        trailing = {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.colorErrorContainer)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.colorError, modifier = Modifier.size(20.dp))
+        Text(message, color = colors.colorOnErrorContainer, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun QuiverGuardHero(
+    masterEnabled: Boolean,
+    activeListCount: Int,
+    ruleTotal: Long,
+    blockedCount: Long,
+    onToggle: (Boolean) -> Unit
+) {
+    val colors = LocalClintColors.current
+    val locale = LocalConfiguration.current.locales[0]
+    val compactFormat = remember(locale) { CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT) }
+    val containerColor by animateColorAsState(
+        if (masterEnabled) lerp(colors.cardBackground, colors.primary, 0.16f) else colors.cardBackground,
+        label = "quiverHeroContainer"
+    )
+    val badgeColor by animateColorAsState(
+        if (masterEnabled) colors.primary else colors.surfaceVariant,
+        label = "quiverHeroBadge"
+    )
+    val statsAlpha by animateFloatAsState(if (masterEnabled) 1f else 0.5f, label = "quiverHeroStats")
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(containerColor)
+            .padding(16.dp)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .toggleable(value = masterEnabled, role = Role.Switch, onValueChange = onToggle),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(badgeColor), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (masterEnabled) Icons.Filled.GppGood else Icons.Outlined.Shield,
+                    contentDescription = null,
+                    tint = if (masterEnabled) colors.onPrimary else colors.iconTint,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(
+                    stringResource(if (masterEnabled) R.string.quiver_guard_hero_on else R.string.quiver_guard_hero_off),
+                    color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    stringResource(if (masterEnabled) R.string.quiver_guard_hero_on_summary else R.string.quiver_guard_hero_off_summary),
+                    color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
             ClintSwitch(checked = masterEnabled)
         }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 16.dp).height(IntrinsicSize.Min).alpha(statsAlpha),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HeroStat(
+                value = compactFormat.format(activeListCount.toLong()),
+                label = stringResource(R.string.quiver_guard_stat_lists),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            HeroStat(
+                value = compactFormat.format(ruleTotal),
+                label = stringResource(R.string.quiver_guard_stat_rules),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            HeroStat(
+                value = compactFormat.format(blockedCount),
+                label = stringResource(R.string.quiver_guard_stat_blocked),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroStat(value: String, label: String, modifier: Modifier) {
+    val colors = LocalClintColors.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.background.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            value,
+            color = colors.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
+        Text(
+            label,
+            color = colors.secondaryText, fontSize = 12.sp, lineHeight = 16.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuiverGuardToolTiles(
+    autoUpdateEnabled: Boolean,
+    manualFilterSummary: ManualFilterSummary,
+    masterEnabled: Boolean,
+    interactionLocked: Boolean,
+    onAutoUpdateToggle: (Boolean) -> Unit,
+    onManualFilterClick: () -> Unit
+) {
+    val colors = LocalClintColors.current
+    val ruleCount = NumberFormat.getNumberInstance().format(manualFilterSummary.ruleCount)
+    val manualStatus = when {
+        manualFilterSummary.ruleCount == 0 -> stringResource(R.string.quiver_guard_manual_filter_status_empty)
+        manualFilterSummary.isEnabled -> stringResource(R.string.quiver_guard_manual_filter_status_enabled, ruleCount)
+        else -> stringResource(R.string.quiver_guard_manual_filter_status_disabled, ruleCount)
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(IntrinsicSize.Min)
+            .alpha(if (masterEnabled) 1f else 0.38f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ToolTile(
+            icon = Icons.Filled.Update,
+            title = stringResource(R.string.quiver_guard_auto_update_short),
+            summary = stringResource(
+                if (autoUpdateEnabled) R.string.quiver_guard_auto_update_on_summary else R.string.quiver_guard_auto_update_off_summary
+            ),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            interaction = Modifier.toggleable(
+                value = autoUpdateEnabled,
+                enabled = masterEnabled,
+                role = Role.Switch,
+                onValueChange = onAutoUpdateToggle
+            ),
+            trailing = { ClintSwitch(checked = autoUpdateEnabled) }
+        )
+        ToolTile(
+            icon = Icons.Filled.Tune,
+            title = stringResource(R.string.quiver_guard_manual_filter_title),
+            summary = manualStatus,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            interaction = Modifier.clickable(enabled = masterEnabled && !interactionLocked, onClick = onManualFilterClick),
+            trailing = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null, tint = colors.iconTint,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun ToolTile(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    modifier: Modifier,
+    interaction: Modifier,
+    trailing: @Composable () -> Unit
+) {
+    val colors = LocalClintColors.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.cardBackground)
+            .then(interaction)
+            .padding(14.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            trailing()
+        }
+        Text(
+            title,
+            color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+        Text(
+            summary,
+            color = colors.secondaryText, fontSize = 12.sp, lineHeight = 16.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun FilterListsHeader(activeCount: Int, totalCount: Int, masterEnabled: Boolean) {
+    val colors = LocalClintColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 24.dp, bottom = 10.dp)
+            .alpha(if (masterEnabled) 1f else 0.38f)
+    ) {
+        Text(
+            stringResource(R.string.quiver_guard_lists_heading),
+            color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).alignByBaseline()
+        )
+        Text(
+            stringResource(R.string.quiver_guard_lists_active_count, activeCount, totalCount),
+            color = colors.secondaryText, fontSize = 12.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 12.dp).alignByBaseline()
+        )
+    }
+}
+
+@Composable
+private fun FilterListSearchEmpty(query: String) {
+    val colors = LocalClintColors.current
+    Text(
+        stringResource(R.string.quiver_guard_search_empty, query),
+        color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(GroupOuterRadius))
+            .background(colors.cardBackground)
+            .padding(horizontal = 16.dp, vertical = 20.dp)
     )
 }
 
 @Composable
-private fun AutoUpdateSwitchRow(autoUpdateEnabled: Boolean, masterEnabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun FilterListRow(
+    filterList: FilterList,
+    shape: Shape,
+    isSelected: Boolean,
+    isDownloading: Boolean,
+    masterEnabled: Boolean,
+    interactionLocked: Boolean,
+    isInSelectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onForceUpdate: () -> Unit,
+    onRemove: () -> Unit,
+    onCopyName: () -> Unit,
+    onCopyLink: () -> Unit,
+    onShareLink: () -> Unit
+) {
+    var optionsMenuOpen by remember { mutableStateOf(false) }
     val colors = LocalClintColors.current
-    SettingsRow(
-        icon = androidx.compose.material.icons.Icons.Filled.Update,
-        title = stringResource(R.string.quiver_guard_auto_update_title),
-        summary = stringResource(R.string.quiver_guard_auto_update_summary),
-        colors = colors,
-        enabled = masterEnabled,
-        onClick = { if (masterEnabled) onToggle(!autoUpdateEnabled) },
-        trailing = {
-            ClintSwitch(checked = autoUpdateEnabled)
+    val containerColor = if (isSelected) lerp(colors.cardBackground, colors.primary, 0.22f) else colors.cardBackground
+    val rowAlpha = when {
+        !masterEnabled -> 0.38f
+        isDownloading -> 0.6f
+        else -> 1f
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp)
+            .alpha(rowAlpha)
+            .clip(shape)
+            .background(containerColor)
+            .combinedClickable(enabled = masterEnabled && !interactionLocked, onClick = onClick, onLongClick = onLongClick)
+            .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilterListIcon(filterList = filterList, isSelected = isSelected)
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(
+                filterList.name,
+                color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            FilterListStatus(filterList = filterList, isDownloading = isDownloading, modifier = Modifier.padding(top = 6.dp))
         }
-    )
+        if (!isInSelectionMode) {
+            ClintSwitch(checked = filterList.isEnabled)
+        }
+        Box {
+            IconButton(onClick = { optionsMenuOpen = true }, enabled = masterEnabled && !interactionLocked) {
+                Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
+            }
+            FilterListItemOptionsMenu(
+                expanded = optionsMenuOpen,
+                isLocal = filterList.isLocal,
+                onDismiss = { optionsMenuOpen = false },
+                onCheckUpdate = onCheckUpdate,
+                onForceUpdate = onForceUpdate,
+                onRemove = onRemove,
+                onCopyName = onCopyName,
+                onCopyLink = onCopyLink,
+                onShareLink = onShareLink
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterListIcon(filterList: FilterList, isSelected: Boolean) {
+    val colors = LocalClintColors.current
+    val favicon = rememberClintFavicon(filterList.downloadUrl)
+    val background by animateColorAsState(if (isSelected) colors.primary else colors.surfaceVariant, label = "quiverListIcon")
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(background), contentAlignment = Alignment.Center) {
+        when {
+            isSelected -> Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
+            favicon != null -> Image(bitmap = favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(24.dp))
+            filterList.isLocal -> Icon(Icons.Filled.Description, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(22.dp))
+            else -> Icon(Icons.Filled.Security, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun FilterListStatus(filterList: FilterList, isDownloading: Boolean, modifier: Modifier) {
+    val colors = LocalClintColors.current
+    val context = LocalContext.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        when {
+            isDownloading -> {
+                CircularProgressIndicator(color = colors.primary, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
+                Text(
+                    stringResource(R.string.filter_list_status_downloading),
+                    color = colors.secondaryText, fontSize = 12.sp, maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+            filterList.isDownloaded -> {
+                Text(
+                    pluralStringResource(
+                        R.plurals.quiver_guard_rule_count,
+                        filterList.ruleCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        NumberFormat.getNumberInstance().format(filterList.ruleCount)
+                    ),
+                    color = colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+                Text(
+                    stringResource(
+                        R.string.quiver_guard_list_meta,
+                        formatFileSize(filterList.fileSizeBytes),
+                        DateFormat.getMediumDateFormat(context).format(Date(filterList.downloadedAt))
+                    ),
+                    color = colors.secondaryText, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            else -> {
+                Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(R.string.quiver_guard_list_tap_to_download),
+                    color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -312,7 +705,7 @@ private fun QuiverGuardToolbar(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
-                    if (state.isInSelectionMode) androidx.compose.material.icons.Icons.Filled.Close else androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
+                    if (state.isInSelectionMode) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = null, tint = colors.onSurface
                 )
             }
@@ -326,7 +719,7 @@ private fun QuiverGuardToolbar(
                 )
             } else {
                 Text(
-                    text = if (state.isInSelectionMode) stringResource(R.string.history_selected_count, state.selectedIds.size) else stringResource(R.string.quiver_guard),
+                    text = if (state.isInSelectionMode) stringResource(R.string.history_selected_count, state.selectedKeys.size) else stringResource(R.string.quiver_guard),
                     color = colors.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
@@ -335,14 +728,14 @@ private fun QuiverGuardToolbar(
 
             if (showToolbarIcons) {
                 IconButton(onClick = { state.isSearchMode = true }) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = null, tint = colors.iconTint)
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = colors.iconTint)
                 }
                 IconButton(onClick = onRefreshClick) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Update, contentDescription = null, tint = colors.iconTint)
+                    Icon(Icons.Filled.Update, contentDescription = null, tint = colors.iconTint)
                 }
                 Box {
                     IconButton(onClick = { state.sortMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = colors.iconTint)
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = colors.iconTint)
                     }
                     SortMenu(
                         expanded = state.sortMenuOpen,
@@ -356,7 +749,7 @@ private fun QuiverGuardToolbar(
                 }
                 Box {
                     IconButton(onClick = onFilterListActionsClick) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
+                        Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
                     }
                     FilterListActionsMenu(
                         expanded = state.filterListActionsMenuOpen,
@@ -372,7 +765,7 @@ private fun QuiverGuardToolbar(
             if (state.isInSelectionMode) {
                 Box {
                     IconButton(onClick = { state.selectionOptionsMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Checklist, contentDescription = null, tint = colors.iconTint)
+                        Icon(Icons.Filled.Checklist, contentDescription = null, tint = colors.iconTint)
                     }
                     SelectionOptionsMenu(
                         expanded = state.selectionOptionsMenuOpen,
@@ -381,10 +774,10 @@ private fun QuiverGuardToolbar(
                         onDeselectAll = { state.deselectAll() }
                     )
                 }
-                if (state.selectedIds.isNotEmpty()) {
+                if (state.selectedKeys.isNotEmpty()) {
                     Box {
                         IconButton(onClick = { selectionItemOptionsMenuOpen = true }) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
+                            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
                         }
                         FilterListItemOptionsMenu(
                             expanded = selectionItemOptionsMenuOpen,
@@ -405,126 +798,10 @@ private fun QuiverGuardToolbar(
 }
 
 @Composable
-private fun ManualFilterRow(
-    summary: ManualFilterSummary,
-    masterEnabled: Boolean,
-    interactionLocked: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = LocalClintColors.current
-    val statusText = when {
-        summary.ruleCount == 0 -> stringResource(R.string.quiver_guard_manual_filter_status_empty)
-        summary.isEnabled -> stringResource(R.string.quiver_guard_manual_filter_status_enabled, NumberFormat.getNumberInstance().format(summary.ruleCount))
-        else -> stringResource(R.string.quiver_guard_manual_filter_status_disabled, NumberFormat.getNumberInstance().format(summary.ruleCount))
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-            .alpha(if (masterEnabled) 1f else 0.38f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.cardBackground)
-            .clickable(enabled = masterEnabled && !interactionLocked, onClick = onClick)
-            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Tune, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(stringResource(R.string.quiver_guard_manual_filter_title), color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(statusText, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-        }
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun FilterListRow(
-    filterList: FilterList,
-    isSelected: Boolean,
-    isDownloading: Boolean,
-    masterEnabled: Boolean,
-    interactionLocked: Boolean,
-    isInSelectionMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onForceUpdate: () -> Unit,
-    onRemove: () -> Unit,
-    onCopyName: () -> Unit,
-    onCopyLink: () -> Unit,
-    onShareLink: () -> Unit
-) {
-    var optionsMenuOpen by remember { mutableStateOf(false) }
-    val colors = LocalClintColors.current
-    val context = LocalContext.current
-    val cardColor = if (isSelected) lerp(colors.cardBackground, colors.primary, 0.22f) else colors.cardBackground
-    val rowAlpha = when {
-        !masterEnabled -> 0.38f
-        isDownloading -> 0.6f
-        else -> 1f
-    }
-    val statusText = when {
-        isDownloading -> stringResource(R.string.filter_list_status_downloading)
-        filterList.isDownloaded -> stringResource(
-            R.string.filter_list_status_downloaded_with_rules,
-            NumberFormat.getNumberInstance().format(filterList.ruleCount),
-            formatFileSize(filterList.fileSizeBytes),
-            DateFormat.getMediumDateFormat(context).format(Date(filterList.downloadedAt))
-        )
-        else -> stringResource(R.string.filter_list_status_not_downloaded)
-    }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-            .alpha(rowAlpha)
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
-            .combinedClickable(enabled = masterEnabled && !interactionLocked, onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val favicon = rememberClintFavicon(filterList.downloadUrl)
-        Box(Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
-            if (favicon != null) {
-                Image(bitmap = favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(22.dp))
-            } else {
-                Icon(androidx.compose.material.icons.Icons.Filled.Security, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
-            }
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
-            Text(filterList.name, color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(statusText, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        }
-        if (!isInSelectionMode) {
-            ClintSwitch(checked = filterList.isEnabled)
-        }
-        Box {
-            IconButton(onClick = { optionsMenuOpen = true }, enabled = masterEnabled && !interactionLocked) {
-                Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = null, tint = colors.iconTint)
-            }
-            FilterListItemOptionsMenu(
-                expanded = optionsMenuOpen,
-                isLocal = filterList.isLocal,
-                onDismiss = { optionsMenuOpen = false },
-                onCheckUpdate = onCheckUpdate,
-                onForceUpdate = onForceUpdate,
-                onRemove = onRemove,
-                onCopyName = onCopyName,
-                onCopyLink = onCopyLink,
-                onShareLink = onShareLink
-            )
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.QuiverGuardFabMenu(
+private fun BoxScope.QuiverGuardFab(
     isOpen: Boolean,
     dirty: Boolean,
+    expanded: Boolean,
     enabled: Boolean,
     showDeleteFab: Boolean,
     showPrimaryFab: Boolean,
@@ -548,7 +825,7 @@ private fun BoxScope.QuiverGuardFabMenu(
             containerColor = colors.buttonBackground, contentColor = colors.buttonIconTint,
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 24.dp, end = 20.dp)
         ) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Delete, contentDescription = null)
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete))
         }
     }
 
@@ -559,30 +836,38 @@ private fun BoxScope.QuiverGuardFabMenu(
             enter = fadeIn(), exit = fadeOut()
         ) {
             Column(horizontalAlignment = Alignment.End) {
-                FabMenuPill(text = stringResource(R.string.filter_list_add_menu_from_file), icon = androidx.compose.material.icons.Icons.Filled.Description, onClick = onFileClick)
+                FabMenuPill(text = stringResource(R.string.filter_list_add_menu_from_file), icon = Icons.Filled.Description, onClick = onFileClick)
                 Spacer(Modifier.height(10.dp))
-                FabMenuPill(text = stringResource(R.string.filter_list_add_menu_from_link), icon = androidx.compose.material.icons.Icons.Filled.Link, onClick = onLinkClick)
+                FabMenuPill(text = stringResource(R.string.filter_list_add_menu_from_link), icon = Icons.Filled.Link, onClick = onLinkClick)
             }
         }
 
-        FloatingActionButton(
+        ExtendedFloatingActionButton(
             onClick = { if (dirty) onPrimaryClick() else onToggleMenu() },
+            expanded = expanded,
             containerColor = colors.buttonBackground, contentColor = colors.buttonIconTint,
+            icon = {
+                Icon(
+                    if (dirty) Icons.Filled.Save else Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = if (dirty) Modifier else Modifier.rotate(rotation)
+                )
+            },
+            text = {
+                Text(
+                    stringResource(if (dirty) R.string.quiver_guard_fab_apply else R.string.quiver_guard_fab_add),
+                    fontWeight = FontWeight.Medium
+                )
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 24.dp, end = 20.dp)
                 .alpha(if (!enabled) 0.38f else 1f)
-        ) {
-            Icon(
-                if (dirty) androidx.compose.material.icons.Icons.Filled.Save else androidx.compose.material.icons.Icons.Filled.Add,
-                contentDescription = stringResource(if (dirty) R.string.quiver_guard_compile_fab_desc else R.string.filter_list_add_fab_desc),
-                modifier = if (dirty) Modifier else Modifier.rotate(rotation)
-            )
-        }
+        )
     }
 }
 
 @Composable
-private fun FabMenuPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun FabMenuPill(text: String, icon: ImageVector, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     Row(
         Modifier

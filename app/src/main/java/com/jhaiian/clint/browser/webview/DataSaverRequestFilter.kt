@@ -8,6 +8,7 @@ import android.webkit.WebResourceResponse
 import com.jhaiian.clint.settings.datasaver.DataSaverSiteException
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import java.io.ByteArrayInputStream
+import com.jhaiian.clint.util.get
 
 internal object DataSaverRequestFilter {
 
@@ -64,12 +65,12 @@ internal object DataSaverRequestFilter {
 
     fun intercept(context: Context, prefs: SharedPreferences, request: WebResourceRequest, pageUrl: String?): WebResourceResponse? {
         if (!DataSaverMode.isActive(prefs)) return null
-        val blockImages = prefs.getBoolean("data_saver_disable_images", false)
-        val blockFonts = prefs.getBoolean("data_saver_block_fonts", true)
-        val blockFrames = prefs.getBoolean("data_saver_block_frames", true)
-        val blockVideo = prefs.getBoolean("data_saver_block_video", false)
-        val blockScripts = prefs.getBoolean("data_saver_block_scripts", false)
-        val blockCss = prefs.getBoolean("data_saver_block_css", false)
+        val blockImages = prefs[DataSaverMode.DISABLE_IMAGES]
+        val blockFonts = prefs[DataSaverMode.BLOCK_FONTS]
+        val blockFrames = prefs[DataSaverMode.BLOCK_FRAMES]
+        val blockVideo = prefs[DataSaverMode.BLOCK_VIDEO]
+        val blockScripts = prefs[DataSaverMode.BLOCK_SCRIPTS]
+        val blockCss = prefs[DataSaverMode.BLOCK_CSS]
         if (!blockImages && !blockFonts && !blockFrames && !blockVideo && !blockScripts && !blockCss) return null
         if (request.isForMainFrame) return null
         if (DataSaverSiteException.isExceptedUrl(context, pageUrl)) return null

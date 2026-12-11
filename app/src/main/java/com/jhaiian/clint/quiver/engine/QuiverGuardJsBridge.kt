@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.jhaiian.clint.util.ignoreErrors
 import java.lang.ref.WeakReference
 
 internal class QuiverGuardJsBridge(
@@ -42,7 +43,7 @@ internal class QuiverGuardJsBridge(
         val script = QuiverGuardWebIntegration.scriptletScriptFor(url) ?: return
         mainHandler.post {
             val webView = webViewRef.get() ?: return@post
-            runCatching { webView.evaluateJavascript(script, null) }
+            ignoreErrors { webView.evaluateJavascript(script, null) }
         }
     }
 }

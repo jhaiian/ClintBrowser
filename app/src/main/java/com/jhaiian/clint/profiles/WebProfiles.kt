@@ -8,6 +8,7 @@ import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.jhaiian.clint.util.ignoreErrors
 import java.util.concurrent.ConcurrentHashMap
 
 enum class ProfileDeleteResult { DELETED, IN_USE }
@@ -32,7 +33,7 @@ object WebProfiles {
 
     fun bind(webView: WebView, profileId: String) {
         if (profileId == DEFAULT_ID || !isSupported()) return
-        runCatching {
+        ignoreErrors {
             val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
             cookieManagers[profileId] = profile.cookieManager
             WebViewCompat.setProfile(webView, profileId)
@@ -75,12 +76,12 @@ object WebProfiles {
     }
 
     fun flushAll() {
-        cookieManagers.values.forEach { runCatching { it.flush() } }
+        cookieManagers.values.forEach { ignoreErrors { it.flush() } }
     }
 
     fun clearData(profileId: String) {
         if (!isSupported() || profileId == DEFAULT_ID) return
-        runCatching {
+        ignoreErrors {
             val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
             profile.cookieManager.removeAllCookies(null)
             profile.cookieManager.flush()

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.ui.theme
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -14,6 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.preference.PreferenceManager
+import com.jhaiian.clint.base.ClintActivity
+import com.jhaiian.clint.ui.LocalSystemBars
+import com.jhaiian.clint.ui.SystemBars
+import com.jhaiian.clint.util.get
 
 data class ClintColors(
     val background: Color,
@@ -69,25 +74,32 @@ private fun ClintColors(resolved: ClintResolvedTheme) = ClintColors(
     isLight = resolved.isLight
 )
 
+fun resolveClintColors(context: Context, isLight: Boolean, accent: String, intensity: SurfaceIntensity): ClintColors {
+    val palette = resolveCustomPalette(context, accent, isLight)
+    if (palette != null) return palette.toClintColors(isLight)
+    val safeAccent = if (isCustomAccent(accent)) "material_you" else accent
+    return ClintColors(resolveClintTheme(context, if (isLight) "light" else "dark", safeAccent, intensity))
+}
+
 @Composable
-fun ClintComposeTheme(theme: String, content: @Composable () -> Unit) {
+fun rememberAppTheme(): String {
+    val context = LocalContext.current
+    return remember(context) { PreferenceManager.getDefaultSharedPreferences(context)[AppearancePrefs.THEME] }
+}
+
+@Composable
+fun ClintComposeTheme(theme: String = rememberAppTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val isLightTheme = rememberIsLightTheme(theme)
     val resolvedTheme = if (isLightTheme) "light" else "dark"
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    val accent = prefs.getString("accent_color", "material_you") ?: "material_you"
-    val intensity = prefs.getString("surface_intensity", "soft_tint") ?: "soft_tint"
+    val accent = prefs[AppearancePrefs.ACCENT]
+    val intensity = prefs[AppearancePrefs.INTENSITY]
 
     val revision = prefs.getLong(CUSTOM_THEME_REVISION_PREF, 0L)
 
     val clintColors = remember(resolvedTheme, accent, intensity, revision) {
-        val palette = resolveCustomPalette(context, accent, isLightTheme)
-        if (palette != null) {
-            palette.toClintColors(isLightTheme)
-        } else {
-            val safeAccent = if (isCustomAccent(accent)) "material_you" else accent
-            ClintColors(resolveClintTheme(context, resolvedTheme, safeAccent, intensity))
-        }
+        resolveClintColors(context, isLightTheme, accent, intensity)
     }
 
     val isLight = clintColors.isLight
@@ -106,7 +118,8 @@ fun ClintComposeTheme(theme: String, content: @Composable () -> Unit) {
         onErrorContainer = clintColors.colorOnErrorContainer
     )
 
-    CompositionLocalProvider(LocalClintColors provides clintColors) {
+    val systemBars = (context as? ClintActivity)?.systemBars ?: remember(context) { SystemBars.read(context) }
+    CompositionLocalProvider(LocalClintColors provides clintColors, LocalSystemBars provides systemBars) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }

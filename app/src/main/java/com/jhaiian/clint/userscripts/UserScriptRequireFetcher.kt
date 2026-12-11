@@ -1,72 +1,44 @@
 package com.jhaiian.clint.userscripts
 
 import android.util.Base64
-import okhttp3.OkHttpClient
+import com.jhaiian.clint.downloads.ClintDownloadManager
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
 object UserScriptRequireFetcher {
-    private val client = OkHttpClient()
 
     fun fetchAssets(metadata: UserScriptMetadata): String {
-        val root = JSONObject()
         val requiresArray = JSONArray()
         for (url in metadata.requires) {
-            val source = runCatching {
-                val request = Request.Builder().url(url).build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                    response.body.string()
-                }
-            }.getOrNull()
-            if (source != null) {
-                requiresArray.put(JSONObject().put("url", url).put("source", source))
-            }
+            val source = fetchOrNull(url) { it.body.string() } ?: continue
+            requiresArray.put(JSONObject().put("url", url).put("source", source))
         }
-        root.put("requires", requiresArray)
 
         val resourcesArray = JSONArray()
         for ((name, url) in metadata.resources) {
-            val fetched = runCatching {
-                val request = Request.Builder().url(url).build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                    val mime = response.header("Content-Type")?.substringBefore(";") ?: "application/octet-stream"
-                    val bytes = response.body.bytes()
-                    Pair(mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
-                }
-            }.getOrNull()
-            if (fetched != null) {
-                resourcesArray.put(
-                    JSONObject()
-                        .put("name", name)
-                        .put("url", url)
-                        .put("mime", fetched.first)
-                        .put("base64", fetched.second)
-                )
-            }
+            val fetched = fetchOrNull(url) { response ->
+                val mime = response.header("Content-Type")?.substringBefore(";") ?: "application/octet-stream"
+                mime to Base64.encodeToString(response.body.bytes(), Base64.NO_WRAP)
+            } ?: continue
+            resourcesArray.put(
+                JSONObject()
+                    .put("name", name)
+                    .put("url", url)
+                    .put("mime", fetched.first)
+                    .put("base64", fetched.second)
+            )
         }
-        root.put("resources", resourcesArray)
-        return root.toString()
+        return JSONObject().put("requires", requiresArray).put("resources", resourcesArray).toString()
     }
 
-    fun fetchAll(urls: List<String>): String {
-        val array = JSONArray()
-        for (url in urls) {
-            val source = runCatching {
-                val request = Request.Builder().url(url).build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                    response.body.string()
-                }
-            }.getOrNull()
-            if (source != null) {
-                array.put(JSONObject().put("url", url).put("source", source))
-            }
+    private inline fun <T> fetchOrNull(url: String, read: (Response) -> T): T? = runCatching {
+        ClintDownloadManager.httpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
+            read(response)
         }
-        return JSONObject().put("requires", array).put("resources", JSONArray()).toString()
-    }
+    }.getOrNull()
 
     fun parseSources(cache: String): List<String> {
         if (cache.isBlank()) return emptyList()

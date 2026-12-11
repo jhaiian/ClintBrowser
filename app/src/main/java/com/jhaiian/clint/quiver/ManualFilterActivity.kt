@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
-import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
@@ -39,17 +38,13 @@ class ManualFilterActivity : ClintActivity() {
         }
 
         db = ManualFilterDatabase(this)
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val theme = prefs.getString("app_theme", "system") ?: "system"
-        val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
-        val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
 
         uiState = ManualFilterUiState()
         uiState.isEnabled = ManualFilterState.isEnabled(this)
         reload()
 
         setContent {
-            ClintComposeTheme(theme = theme) {
+            ClintComposeTheme {
                 val maxContentWidth = rememberMaxContentWidth(this)
                 Box {
                     ManualFilterScreen(
@@ -69,7 +64,6 @@ class ManualFilterActivity : ClintActivity() {
                     uiState.ruleDialogMode?.let { mode ->
                         ManualFilterRuleDialog(
                             mode = mode,
-                            hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
                             onConfirm = { text ->
                                 when (mode) {
                                     is ManualFilterRuleDialogMode.Add -> {
@@ -85,7 +79,7 @@ class ManualFilterActivity : ClintActivity() {
                         )
                     }
 
-                    ConfirmDialogHost(deleteConfirm, hideStatusBar, hideSystemNavigation) { deleteConfirm = null }
+                    ConfirmDialogHost(deleteConfirm) { deleteConfirm = null }
                 }
             }
         }
@@ -102,7 +96,7 @@ class ManualFilterActivity : ClintActivity() {
     }
 
     private fun showDeleteSelectedConfirm() {
-        val ids = uiState.selectedIds
+        val ids = uiState.selectedKeys
         if (ids.isEmpty()) return
         deleteConfirm = ConfirmDialogConfig(
             title = getString(R.string.quiver_guard_manual_filter_delete_selected_confirm_title),

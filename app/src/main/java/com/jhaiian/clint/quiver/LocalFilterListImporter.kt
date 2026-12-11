@@ -53,13 +53,8 @@ internal object LocalFilterListImporter {
                 tempFile.outputStream().use { output -> stream.copyTo(output) }
             }
 
-            if (tempFile.length() <= 0L || FilterListContentValidator.looksLikeHtml(tempFile)) {
-                tempFile.delete()
-                return LocalFilterListImportResult.Error(R.string.filter_list_add_error_invalid_format)
-            }
-
-            val analysis = FilterListContentValidator.analyzeFile(tempFile)
-            if (analysis.ruleCount <= 0L) {
+            val analysis = FilterListContentValidator.validate(tempFile)
+            if (analysis == null) {
                 tempFile.delete()
                 return LocalFilterListImportResult.Error(R.string.filter_list_add_error_invalid_format)
             }

@@ -10,13 +10,16 @@ import com.jhaiian.clint.browser.webview.loadJsAsset
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.R
 import com.jhaiian.clint.tabs.BrowserTab
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import com.jhaiian.clint.browser.webview.PageScriptGuard
 
 internal fun MainActivity.installBackgroundPlaybackBridge(webView: WebView) {
     webView.addJavascriptInterface(
@@ -51,9 +54,9 @@ internal fun MainActivity.syncParkedMediaViews() {
         val parked = child !== active
         child.alpha = if (parked) 0f else 1f
         child.importantForAccessibility = if (parked) {
-            android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         } else {
-            android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
         (child as? ClintWebView)?.parked = parked
         if (parked) child.clearFocus()
@@ -62,7 +65,7 @@ internal fun MainActivity.syncParkedMediaViews() {
 }
 
 internal fun MainActivity.refreshBackgroundPlaybackVisibility() {
-    tabManager.tabs.forEach { (it.webView as? ClintWebView)?.refreshWindowVisibility() }
+    tabManager.tabs.forEach { it.webView.refreshWindowVisibility() }
 }
 
 internal fun MainActivity.addBackgroundPlaybackScript(tab: BrowserTab) {
@@ -70,7 +73,7 @@ internal fun MainActivity.addBackgroundPlaybackScript(tab: BrowserTab) {
     removeBackgroundPlaybackScript(tab)
     val script = loadJsAsset("background_playback.js")
         .replace("__CLINT_BACKGROUND_PLAYBACK__", BackgroundPlayback.isEnabled(prefs).toString())
-    backgroundPlaybackScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, script, setOf("*"))
+    backgroundPlaybackScriptHandlers[tab.id] = PageScriptGuard.add(tab.webView, script, setOf("*"))
 }
 
 internal fun MainActivity.removeBackgroundPlaybackScript(tab: BrowserTab) {
@@ -90,11 +93,6 @@ internal fun MainActivity.applyBackgroundPlaybackSetting() {
 }
 
 internal fun MainActivity.attachBackgroundPlayback() {
-    val handler: (BackgroundPlayback.Command) -> Unit = { command ->
-        runOnUiThread { onBackgroundPlaybackCommand(command) }
-    }
-    backgroundPlaybackCommandHandler = handler
-    BackgroundPlayback.commandHandler = handler
     lifecycleScope.launch {
         BackgroundPlayback.session
             .map { it?.tabId }
@@ -107,12 +105,9 @@ internal fun MainActivity.attachBackgroundPlayback() {
 }
 
 internal fun MainActivity.detachBackgroundPlayback() {
-    val handler = backgroundPlaybackCommandHandler ?: return
-    backgroundPlaybackCommandHandler = null
-    if (BackgroundPlayback.commandHandler !== handler) return
-    BackgroundPlayback.commandHandler = null
     backgroundPlaybackTracker.clearAll()
-    BackgroundPlayback.clear()
+    val sessionTabId = BackgroundPlayback.session.value?.tabId ?: return
+    if (tabManager.find(sessionTabId) != null) BackgroundPlayback.clear()
 }
 
 internal fun MainActivity.onBackgroundPlaybackWebViewDestroyed(webView: WebView) {
@@ -132,8 +127,8 @@ private fun MainActivity.onBackgroundMediaState(webView: WebView, frameId: Strin
         backgroundPlaybackTracker.update(tab.id, frameId, state == BackgroundPlaybackBridge.STATE_PLAYING)
     }
     val playing = backgroundPlaybackTracker.isPlaying(tab.id)
-    (webView as? ClintWebView)?.audioState?.audible = playing
-    (webView as? ClintWebView)?.refreshWindowVisibility()
+    tab.webView.audioState.audible = playing
+    tab.webView.refreshWindowVisibility()
     if (tabManager.activeTab?.id != tab.id) syncParkedMediaViews()
     if (!BackgroundPlayback.isEnabled(prefs)) return
     val current = BackgroundPlayback.session.value
@@ -185,7 +180,7 @@ private fun MainActivity.backgroundPlaybackSessionFor(tab: BrowserTab, playing: 
     if (tab.isIncognito) {
         return base.copy(title = getString(R.string.background_playback_incognito_title))
     }
-    val host = android.net.Uri.parse(tab.webView.url ?: tab.url).host.orEmpty().removePrefix("www.")
+    val host = Uri.parse(tab.webView.url ?: tab.url).host.orEmpty().removePrefix("www.")
     val pageTitle = tab.title.takeIf { it.isNotBlank() && it != tab.webView.url }
     return base.copy(
         title = info?.title?.takeIf { it.isNotEmpty() } ?: pageTitle ?: host,
@@ -195,9 +190,9 @@ private fun MainActivity.backgroundPlaybackSessionFor(tab: BrowserTab, playing: 
     )
 }
 
-private fun MainActivity.onBackgroundPlaybackCommand(command: BackgroundPlayback.Command) {
+internal fun MainActivity.onBackgroundPlaybackCommand(command: BackgroundPlayback.Command) {
     val session = BackgroundPlayback.session.value ?: return
-    val tab = tabManager.tabs.firstOrNull { it.id == session.tabId }
+    val tab = tabManager.find(session.tabId)
     if (tab == null) {
         BackgroundPlayback.clear()
         return
@@ -212,7 +207,7 @@ private fun MainActivity.onBackgroundPlaybackCommand(command: BackgroundPlayback
             BackgroundPlayback.publish(
                 session.copy(
                     positionMs = if (session.durationMs > 0) command.positionMs.coerceAtMost(session.durationMs) else command.positionMs,
-                    positionUpdatedAt = android.os.SystemClock.elapsedRealtime()
+                    positionUpdatedAt = SystemClock.elapsedRealtime()
                 )
             )
         }
@@ -233,6 +228,6 @@ private fun MainActivity.runBackgroundPlaybackAction(tab: BrowserTab, action: St
 }
 
 internal fun MainActivity.toggleTabMute(tabId: String) {
-    val webView = tabManager.tabs.firstOrNull { it.id == tabId }?.webView as? ClintWebView ?: return
+    val webView = tabManager.find(tabId)?.webView ?: return
     webView.setAudioMuted(!webView.audioState.muted)
 }

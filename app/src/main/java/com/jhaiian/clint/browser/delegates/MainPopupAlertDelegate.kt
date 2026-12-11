@@ -5,17 +5,19 @@ import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.dialogs.PopupAlertRequest
 import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import com.jhaiian.clint.ui.showClintDestinationSnackbar
+import android.net.Uri
+import com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration
 
 internal fun MainActivity.showPopupAlertDialog(newUrl: String, isIncognito: Boolean, sourceTabId: String? = null) {
     if (uiState.isFullscreen) return
-    val sourceTab = sourceTabId?.let { id -> tabManager.tabs.firstOrNull { it.id == id } } ?: tabManager.activeTab
+    val sourceTab = tabManager.find(sourceTabId) ?: tabManager.activeTab
     val sourceUrl = sourceTab?.webView?.url
     val sourceHost = sourceUrl
-        ?.let { android.net.Uri.parse(it).host?.takeIf { h -> h.isNotEmpty() } ?: it }
+        ?.let { Uri.parse(it).host?.takeIf { h -> h.isNotEmpty() } ?: it }
         ?: getString(R.string.popup_alert_source_unknown)
 
     val onAllow: () -> Unit = {
-        val uri = android.net.Uri.parse(newUrl)
+        val uri = Uri.parse(newUrl)
         val scheme = uri.scheme?.lowercase()
         val activeWebView = tabManager.activeTab?.webView
         val client = activeWebView?.webViewClient as? ClintWebViewClient
@@ -33,8 +35,8 @@ internal fun MainActivity.showPopupAlertDialog(newUrl: String, isIncognito: Bool
         return
     }
 
-    if (prefs.getBoolean("popup_quiver_guard_first", true) &&
-        com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration.isActiveFor(this, sourceUrl)
+    if (prefs.getBoolean("popup_quiver_guard_first", false) &&
+        QuiverGuardWebIntegration.isActiveFor(this, sourceUrl)
     ) {
         onAllow()
         return
@@ -59,8 +61,8 @@ internal fun MainActivity.showPopupAlertDialog(newUrl: String, isIncognito: Bool
 }
 
 private fun isSameOrigin(sourceUrl: String?, targetUrl: String): Boolean {
-    val source = sourceUrl?.let { android.net.Uri.parse(it) } ?: return false
-    val target = android.net.Uri.parse(targetUrl)
+    val source = sourceUrl?.let { Uri.parse(it) } ?: return false
+    val target = Uri.parse(targetUrl)
     val sourceScheme = source.scheme?.lowercase() ?: return false
     val targetScheme = target.scheme?.lowercase() ?: return false
     if (sourceScheme != targetScheme || (sourceScheme != "http" && sourceScheme != "https")) return false
@@ -69,5 +71,5 @@ private fun isSameOrigin(sourceUrl: String?, targetUrl: String): Boolean {
     return sourceHost == targetHost && effectivePort(source, sourceScheme) == effectivePort(target, targetScheme)
 }
 
-private fun effectivePort(uri: android.net.Uri, scheme: String): Int =
+private fun effectivePort(uri: Uri, scheme: String): Int =
     uri.port.takeIf { it != -1 } ?: if (scheme == "https") 443 else 80

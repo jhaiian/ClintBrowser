@@ -4,11 +4,8 @@ import android.widget.Toast
 
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
-import com.jhaiian.clint.quiver.UpdateProgressUi
-import com.jhaiian.clint.quiver.UpdateResultUi
-import com.jhaiian.clint.util.formatFileSize
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import com.jhaiian.clint.ui.status.launchUpdateRun
+import com.jhaiian.clint.ui.status.UpdateResultUi
 
 internal fun UserScriptsActivity.showUserScriptUpdateConfirmation() {
     if (uiState.isUpdateRunning) return
@@ -39,90 +36,38 @@ internal fun UserScriptsActivity.startUserScriptUpdateCheck(
     val scripts = scriptsOverride ?: uiState.scripts.filter { !it.isLocal }
     if (scripts.isEmpty()) return
 
-    uiState.isUpdateRunning = true
     uiState.updatingIds = scripts.map { it.id }.toSet()
-
-    val dialogTitle = progressTitleOverride ?: if (forceUpdate) {
-        getString(R.string.user_scripts_force_update_progress_title)
-    } else {
-        getString(R.string.filter_list_update_progress_title)
-    }
-    uiState.updateProgress = UpdateProgressUi(
-        title = dialogTitle,
-        totalCount = scripts.size,
-        statusText = if (forceUpdate) getString(R.string.filter_list_force_update_progress_preparing) else getString(R.string.filter_list_update_progress_checking)
-    )
-
     val updatedResults = mutableListOf<UserScriptUpdateItemResult.Updated>()
     val failedResults = mutableListOf<UserScriptUpdateItemResult.Failed>()
-    var upToDateCount = 0
-    var processedCount = 0
-
-    activeUpdateJob = activityScope.launch {
-        try {
-            UserScriptUpdateChecker.checkAndUpdateAll(
-                applicationContext,
-                scripts,
-                forceUpdate = forceUpdate
-            ).collect { event ->
-                when (event) {
-                    is UserScriptUpdateEvent.CheckingScript -> {
-                        processedCount = event.index
-                        uiState.updateProgress = uiState.updateProgress?.copy(
-                            processedCount = event.index,
-                            statusText = if (forceUpdate) getString(R.string.filter_list_force_update_progress_preparing) else getString(R.string.filter_list_update_progress_checking),
-                            currentListName = UserScriptMetadataParser.parse(event.script.code, "Untitled Script").name
-                        )
-                    }
-                    is UserScriptUpdateEvent.DownloadingScript -> {
-                        uiState.updateProgress = uiState.updateProgress?.copy(
-                            statusText = if (event.totalBytes > 0L) {
-                                getString(R.string.filter_list_update_progress_downloading_known, formatFileSize(event.bytesRead), formatFileSize(event.totalBytes))
-                            } else {
-                                getString(R.string.filter_list_update_progress_downloading_unknown, formatFileSize(event.bytesRead))
-                            }
-                        )
-                    }
-                    is UserScriptUpdateEvent.ItemComplete -> {
-                        processedCount++
-                        uiState.updateProgress = uiState.updateProgress?.copy(processedCount = processedCount)
-                        when (val result = event.result) {
-                            is UserScriptUpdateItemResult.Updated -> {
-                                val updatedAt = System.currentTimeMillis()
-                                db.applyUpdateResult(
-                                    result.script.id, result.newCode, result.newRequiresCache,
-                                    result.newEtag, result.newLastModified, updatedAt
-                                )
-                                updatedResults.add(result)
-                            }
-                            is UserScriptUpdateItemResult.Failed -> failedResults.add(result)
-                            is UserScriptUpdateItemResult.UpToDate -> upToDateCount++
-                        }
-                    }
+    activeUpdateJob = launchUpdateRun(
+        scope = activityScope,
+        state = uiState,
+        title = progressTitleOverride ?: getString(
+            if (forceUpdate) R.string.user_scripts_force_update_progress_title else R.string.filter_list_update_progress_title
+        ),
+        forceUpdate = forceUpdate,
+        totalCount = scripts.size,
+        events = UserScriptUpdateChecker.checkAndUpdateAll(applicationContext, scripts, forceUpdate),
+        nameOf = { UserScriptMetadataParser.parse(it.code, "Untitled Script").name },
+        onResult = { result ->
+            when (result) {
+                is UserScriptUpdateItemResult.Updated -> {
+                    store.applyUpdate(result)
+                    updatedResults.add(result)
                 }
+                is UserScriptUpdateItemResult.Failed -> failedResults.add(result)
+                is UserScriptUpdateItemResult.UpToDate -> {}
             }
-            uiState.updateProgress = null
-            onUserScriptUpdateCheckComplete(updatedResults, failedResults, upToDateCount)
-        } catch (e: CancellationException) {
-            uiState.updateProgress = null
-            Toast.makeText(this@startUserScriptUpdateCheck, getString(R.string.filter_list_update_cancelled), Toast.LENGTH_SHORT).show()
-            throw e
-        } catch (_: Exception) {
-            uiState.updateProgress = null
-            Toast.makeText(this@startUserScriptUpdateCheck, getString(R.string.filter_list_update_error_generic), Toast.LENGTH_SHORT).show()
-        } finally {
-            uiState.isUpdateRunning = false
-            uiState.updatingIds = emptySet()
-        }
-    }
+        },
+        onComplete = { onUserScriptUpdateCheckComplete(updatedResults, failedResults) },
+        onFinish = { uiState.updatingIds = emptySet() }
+    )
 }
 
 private fun UserScriptsActivity.onUserScriptUpdateCheckComplete(
     updatedResults: List<UserScriptUpdateItemResult.Updated>,
-    failedResults: List<UserScriptUpdateItemResult.Failed>,
-    upToDateCount: Int
+    failedResults: List<UserScriptUpdateItemResult.Failed>
 ) {
-    UserScriptState.bumpDataVersion(this)
     reload()
 
     when {

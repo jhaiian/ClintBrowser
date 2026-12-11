@@ -20,7 +20,10 @@ import android.webkit.WebView
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import com.jhaiian.clint.history.SearchHistoryManager
+import com.jhaiian.clint.tabs.TabSessionManager
 import com.jhaiian.clint.profiles.WebProfiles
+import com.jhaiian.clint.util.ignoreErrors
+import java.util.WeakHashMap
 
 object PrivacyGuard {
 
@@ -37,6 +40,8 @@ object PrivacyGuard {
     private var clipboardTask: Runnable? = null
     private var clipboardStamp = 0L
     private var ignoreClipUntil = 0L
+    private var shortcutsUnlocked = false
+    private val screenGuardOverrides = WeakHashMap<Activity, Boolean>()
 
     fun install(app: Application) {
         if (application != null) return
@@ -49,10 +54,28 @@ object PrivacyGuard {
 
     fun unlock() {
         locked = false
+        shortcutsUnlocked = true
+    }
+
+    fun requireShortcutUnlock(activity: Activity, name: String) {
+        if (shortcutsUnlocked || lockVisible) return
+        lockVisible = true
+        activity.startActivity(Intent(activity, AppLockActivity::class.java).putExtra(AppLockActivity.EXTRA_SHORTCUT_NAME, name))
+    }
+
+    fun setScreenGuardOverride(activity: Activity, block: Boolean) {
+        if (block) screenGuardOverrides[activity] = true else screenGuardOverrides.remove(activity)
+        applyScreenGuard(activity)
     }
 
     fun refreshScreenGuard(activity: Activity) {
         applyScreenGuard(activity)
+    }
+
+    fun markExitClearPending(context: Context) {
+        val prefs = prefs(context)
+        if (!prefs.getBoolean(PrivacyPrefs.CLEAR_ON_EXIT, PrivacyPrefs.DEFAULT_CLEAR_ON_EXIT)) return
+        prefs.edit().putBoolean(PrivacyPrefs.EXIT_CLEAR_PENDING, true).commit()
     }
 
     private fun prefs(context: Context) = PreferenceManager.getDefaultSharedPreferences(context)
@@ -103,6 +126,10 @@ object PrivacyGuard {
         launches++
         val prefs = prefs(activity)
         val lockEnabled = prefs.getBoolean(PrivacyPrefs.APP_LOCK, PrivacyPrefs.DEFAULT_APP_LOCK)
+        if (launches > 1) {
+            val timeout = prefs.getInt(PrivacyPrefs.APP_LOCK_TIMEOUT, PrivacyPrefs.DEFAULT_APP_LOCK_TIMEOUT)
+            if (SystemClock.elapsedRealtime() - backgroundAt >= timeout * 1000L) shortcutsUnlocked = false
+        }
         if (launches == 1) {
             locked = lockEnabled
         } else {
@@ -139,7 +166,8 @@ object PrivacyGuard {
     }
 
     private fun applyScreenGuard(activity: Activity) {
-        val block = prefs(activity).getBoolean(PrivacyPrefs.SCREENSHOT_BLOCKING, PrivacyPrefs.DEFAULT_SCREENSHOT_BLOCKING)
+        val block = prefs(activity).getBoolean(PrivacyPrefs.SCREENSHOT_BLOCKING, PrivacyPrefs.DEFAULT_SCREENSHOT_BLOCKING) ||
+            screenGuardOverrides[activity] == true
         if (block) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
@@ -156,7 +184,13 @@ object PrivacyGuard {
         if (cookies) clearCookiesAndSiteData()
         if (cache) clearCache(context)
         Thread {
-            if (history) runCatching { SearchHistoryManager.clearAllProfiles(context) }
+            if (history) {
+                ignoreErrors { SearchHistoryManager.clearAllProfiles(context) }
+                ignoreErrors {
+                    TabSessionManager.awaitPendingWrites()
+                    TabSessionManager.clearClosed(context)
+                }
+            }
             main.post {
                 prefs.edit().putBoolean(PrivacyPrefs.EXIT_CLEAR_PENDING, false).apply()
                 clearRunning = false
@@ -166,14 +200,14 @@ object PrivacyGuard {
 
     @SuppressLint("RequiresFeature")
     internal fun clearCookiesAndSiteData() {
-        runCatching {
+        ignoreErrors {
             val cookies = CookieManager.getInstance()
             cookies.removeAllCookies(null)
             cookies.flush()
             WebStorage.getInstance().deleteAllData()
         }
         if (!WebProfiles.isSupported()) return
-        runCatching {
+        ignoreErrors {
             ProfileStore.getInstance().allProfileNames
                 .filter { !it.equals(Profile.DEFAULT_PROFILE_NAME, ignoreCase = true) && !it.equals(WebProfiles.DEFAULT_ID, ignoreCase = true) }
                 .forEach { WebProfiles.clearData(it) }
@@ -181,7 +215,7 @@ object PrivacyGuard {
     }
 
     internal fun clearCache(context: Context) {
-        runCatching {
+        ignoreErrors {
             val webView = WebView(context)
             webView.clearCache(true)
             webView.destroy()
@@ -204,7 +238,7 @@ object PrivacyGuard {
 
     private fun clearClipboardIfUnchanged(app: Application) {
         clipboardTask = null
-        runCatching {
+        ignoreErrors {
             val manager = clipboard(app)
             if (manager.primaryClipDescription?.timestamp == clipboardStamp) {
                 ignoreClipUntil = SystemClock.elapsedRealtime() + 2000L

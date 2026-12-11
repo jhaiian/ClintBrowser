@@ -7,7 +7,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.preference.PreferenceManager
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
@@ -16,6 +15,7 @@ import java.io.ByteArrayInputStream
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import com.jhaiian.clint.browser.webview.PageScriptGuard
 
 object QuiverGuardWebIntegration {
 
@@ -45,10 +45,15 @@ object QuiverGuardWebIntegration {
     fun isEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_ENABLED, false)
 
+    @Volatile
+    var overrideSite: String? = null
+
+    fun isOverrideSite(host: String): Boolean = registeredDomain(host) == overrideSite
+
     fun isExcepted(context: Context, host: String?): Boolean =
-        !host.isNullOrEmpty() && SitePermissionManager.getState(
+        !host.isNullOrEmpty() && (isOverrideSite(host) || SitePermissionManager.getState(
             context, host, SitePermissionDatabase.TYPE_QUIVER_GUARD_EXCEPTION
-        ) != null
+        ) != null)
 
     fun isActiveFor(context: Context, pageUrl: String?): Boolean {
         if (!isEnabled(context)) return false
@@ -65,7 +70,7 @@ object QuiverGuardWebIntegration {
     fun attach(context: Context, webView: WebView, tabIdProvider: () -> String?) {
         webView.addJavascriptInterface(QuiverGuardJsBridge(context, webView, tabIdProvider), JS_BRIDGE_NAME)
         if (supportsDocumentStart) {
-            WebViewCompat.addDocumentStartJavaScript(webView, bootstrapScript(context), setOf("*"))
+            PageScriptGuard.add(webView, bootstrapScript(context), setOf("*"))
         }
     }
 

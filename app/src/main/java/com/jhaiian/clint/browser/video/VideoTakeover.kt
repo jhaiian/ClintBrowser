@@ -15,6 +15,7 @@ import com.jhaiian.clint.browser.delegates.onVideoCandidates
 import com.jhaiian.clint.browser.delegates.onVideoDetached
 import com.jhaiian.clint.browser.delegates.onVideoState
 import android.webkit.WebView
+import kotlinx.coroutines.Job
 
 object VideoPlayerSettings {
     const val PREF_ENABLED = "video_player_enabled"
@@ -165,6 +166,10 @@ internal class VideoUiState {
     var pipRequestedAt = 0L
     var resumeAfterPip = false
     var levelsRestored = false
+    var subtitleLoadingId: String? = null
+    var subtitleJob: Job? = null
+    var subtitleAutoPicked = false
+    val rejectedSubtitleIds = mutableSetOf<String>()
 
     fun reset() {
         active = false
@@ -181,6 +186,11 @@ internal class VideoUiState {
         pipPending = false
         resumeAfterPip = false
         levelsRestored = false
+        subtitleJob?.cancel()
+        subtitleJob = null
+        subtitleLoadingId = null
+        subtitleAutoPicked = false
+        rejectedSubtitleIds.clear()
         pseudo = false
     }
 }

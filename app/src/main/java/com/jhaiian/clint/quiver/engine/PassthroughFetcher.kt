@@ -3,6 +3,7 @@ package com.jhaiian.clint.quiver.engine
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import com.jhaiian.clint.util.ignoreErrors
 import java.io.FilterInputStream
 import java.io.InputStream
 import okhttp3.OkHttpClient
@@ -54,7 +55,7 @@ object PassthroughFetcher {
 
             if (cookieManager != null) {
                 for (setCookie in resp.headers.values("Set-Cookie")) {
-                    runCatching { cookieManager.setCookie(urlToFetch, setCookie) }
+                    ignoreErrors { cookieManager.setCookie(urlToFetch, setCookie) }
                 }
             }
 

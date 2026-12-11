@@ -1,6 +1,6 @@
 package com.jhaiian.clint.userscripts
 
-import androidx.compose.foundation.BorderStroke
+import com.jhaiian.clint.ui.ClintDropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +51,10 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
-import com.jhaiian.clint.ui.listscreen.PopupShape
+import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.theme.ClintColors
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import androidx.compose.ui.platform.LocalConfiguration
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,9 +62,7 @@ fun UserScriptEditorScreen(
     state: UserScriptEditorUiState,
     onBack: () -> Unit,
     onSave: () -> Unit,
-    onDeleteClick: () -> Unit,
-    hideStatusBar: Boolean = false,
-    hideSystemNavigation: Boolean = false
+    onDeleteClick: () -> Unit
 ) {
     val colors = LocalClintColors.current
     val fallbackName = stringResource(
@@ -131,12 +128,9 @@ fun UserScriptEditorScreen(
                     IconButton(onClick = { overflowExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.user_scripts_editor_more_desc), tint = colors.iconTint)
                     }
-                    DropdownMenu(
+                    ClintDropdownMenu(
                         expanded = overflowExpanded,
-                        onDismissRequest = { overflowExpanded = false },
-                        shape = PopupShape,
-                        containerColor = colors.popupBackground,
-                        border = BorderStroke(1.dp, colors.popupStroke)
+                        onDismissRequest = { overflowExpanded = false }
                     ) {
                         if (!state.isNew) {
                             ListMenuItem(Icons.Filled.Delete, stringResource(R.string.action_delete), checked = false) {
@@ -163,8 +157,6 @@ fun UserScriptEditorScreen(
         ScriptInfoSheet(
             metadata = metadata,
             colors = colors,
-            hideStatusBar = hideStatusBar,
-            hideSystemNavigation = hideSystemNavigation,
             onDismiss = { infoSheetVisible = false }
         )
     }
@@ -175,12 +167,10 @@ fun UserScriptEditorScreen(
 private fun ScriptInfoSheet(
     metadata: UserScriptMetadata,
     colors: ClintColors,
-    hideStatusBar: Boolean,
-    hideSystemNavigation: Boolean,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val maxSheetHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.8f
+    val sheetState = rememberClintSheetState()
+    val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.8f
     val runAtLabel = when (metadata.runAt) {
         "document-start" -> stringResource(R.string.user_scripts_run_at_start)
         "document-end" -> stringResource(R.string.user_scripts_run_at_end)
@@ -193,7 +183,7 @@ private fun ScriptInfoSheet(
         containerColor = colors.popupBackground,
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
     ) {
-        ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
+        ClintDialogStatusBarEffect()
         Column(
             Modifier
                 .fillMaxWidth()

@@ -22,6 +22,7 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
         val FILE_DATE_FORMAT = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
         fun install(context: Context) {
+            if (Thread.getDefaultUncaughtExceptionHandler() is CrashHandler) return
             Thread.setDefaultUncaughtExceptionHandler(CrashHandler(context.applicationContext))
         }
 

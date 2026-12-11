@@ -16,11 +16,6 @@ private const val SETTINGS_DESTINATION_TRANSLATIONS = "translations"
 
 internal fun MainActivity.setupTranslations() {
     uiState.showTranslateButton = prefs.getBoolean(PREF_TRANSLATION_SHOW_BUTTON, true)
-    ClintTranslations.offerHandler = { view -> runOnUiThread { onTranslationOffered(view) } }
-}
-
-internal fun MainActivity.teardownTranslations() {
-    ClintTranslations.offerHandler = null
 }
 
 internal fun MainActivity.onTranslationPrefChanged(key: String?) {
@@ -29,7 +24,7 @@ internal fun MainActivity.onTranslationPrefChanged(key: String?) {
     }
 }
 
-private fun MainActivity.onTranslationOffered(view: ClintWebView) {
+internal fun MainActivity.onTranslationOffered(view: ClintWebView) {
     if (isFinishing || isDestroyed) return
     val tab = tabManager.activeTab ?: return
     if (tab.webView !== view) return
@@ -41,7 +36,7 @@ private fun MainActivity.onTranslationOffered(view: ClintWebView) {
 
 internal fun MainActivity.openTranslatePage() {
     val tab = tabManager.activeTab ?: return
-    val view = tab.webView as? ClintWebView ?: return
+    val view = tab.webView
     val url = view.url ?: return
     if (!url.startsWith("http://") && !url.startsWith("https://")) return
     if (uiState.translateBarRequest?.webView === view) {

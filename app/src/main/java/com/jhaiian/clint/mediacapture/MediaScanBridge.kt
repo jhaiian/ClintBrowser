@@ -3,6 +3,7 @@ package com.jhaiian.clint.mediacapture
 import android.content.SharedPreferences
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
+import com.jhaiian.clint.util.get
 
 class MediaScanBridge(
     private val prefs: SharedPreferences,
@@ -10,7 +11,7 @@ class MediaScanBridge(
 ) {
 
     @JavascriptInterface
-    fun isEnabled(): Boolean = prefs.getBoolean(MEDIA_CAPTURE_ENABLED_PREF, true)
+    fun isEnabled(): Boolean = prefs[MediaCapturePrefs.ENABLED]
 
     @JavascriptInterface
     fun report(payload: String?) {
