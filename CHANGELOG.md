@@ -4,6 +4,42 @@ All notable changes to Clint Browser are documented here.
 
 ---
 
+# v1.3.0
+
+Clint can now find every file on a web page for you. The new Grabber lets you scan a page, pick what you want, and download it all at once. Downloads are also faster and steadier.
+
+---
+
+## What's New
+
+### Grabber
+
+Ever been on a page full of pictures, PDFs, or videos and wished you could grab them all without long pressing each one? That's what the **Grabber** does. Open the browser menu and tap **Grabber** while you're on a page, or tap it in Downloads and type a page address.
+
+- **Scan depth** goes from 1 to 3. Depth 1 reads just the page. Deeper scans also follow links to other pages on the same website, up to 50 pages.
+- Choose what to look for with the file type chips: **Videos**, **Subtitles**, **Audio**, **Images**, **Documents**, **Compressed**, and **Programs** are on by default, and **Torrents**, **Other files**, **All files**, and **Custom** are one tap away. With **Custom**, you type your own file extensions, like `pdf, mp4, zip`.
+- Files are grouped by type, and you can collapse each group. You can turn grouping off, search by name or address, and sort by page order, name, or size.
+- Clint checks file sizes in the background, so you can set a **Minimum size** and see about how much you're about to download. Files with an unknown size always stay visible.
+- Files you already downloaded are marked, and **Hide downloaded files** keeps them out of your way.
+- Show the results as a list or a grid, in the same sizes as your Downloads library, and turn on **Show full file names** when names get cut off.
+- Tap a file to **Preview** it, select it, copy or share its link, or open it in a new tab. You can preview images (including SVG), videos, audio, and subtitles. In the image viewer, pinch to zoom and swipe to move between pictures.
+- **Select all**, **Deselect all**, and **Invert selection** are in the menu, and so are **Copy links** and **Share links** for the files you picked.
+- Tap **Download** to start, or use **Add paused** from **More download options** to add them to your list without starting. Your download settings still apply, including the mobile data prompt, the download location, and the speed limit. Files that are already downloading are skipped.
+- Grabber reads the page you're on first, so what you see is what it finds. It sends your user agent and cookies, so pages that need you to be signed in work too, and it skips sites your Website Blocker blocks. It uses the cookies of the profile or Incognito tab you opened it from.
+(Thanks to @Subbarao6338 for suggesting this [#22](https://github.com/jhaiian/ClintGecko/issues/22))
+
+---
+
+## Improvements
+
+- Downloads are faster. They start with more connections, add more only while the speed really goes up, and stop as soon as it doesn't. Clint also writes to the file in the background, so saving doesn't slow the download down.
+- Downloads are steadier. Clint now double checks a server that sends the whole file but can still send parts, so more downloads can be paused and resumed. Stalled connections wait a little longer before Clint reconnects, and downloads that can't be resumed retry at the interval you set instead of waiting longer each time.
+- New download button on the Downloads screen. Copy a link, tap it, and Clint starts downloading from your clipboard. If there's no link in your clipboard, it tells you.
+(Thanks to @anonymous-shanks for suggesting this [#32](https://github.com/jhaiian/ClintGecko/issues/32))
+- The **Find on this page** suggestion now lives with the other options in Settings › Browser › Suggestions.
+
+---
+
 # v1.2.9
 
 A quick follow-up to v1.2.8. Custom Tabs can do a lot more now, and downloads recover from stalled connections.

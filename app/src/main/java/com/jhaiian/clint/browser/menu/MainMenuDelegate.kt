@@ -17,6 +17,7 @@ import com.jhaiian.clint.browser.delegates.navRefreshOrStop
 import com.jhaiian.clint.browser.delegates.navToggleBookmark
 import com.jhaiian.clint.browser.delegates.openCookiesControl
 import com.jhaiian.clint.browser.delegates.openCreateFavorite
+import com.jhaiian.clint.browser.delegates.openGrabber
 import com.jhaiian.clint.browser.delegates.openNewTab
 import com.jhaiian.clint.browser.delegates.openSiteInfo
 import com.jhaiian.clint.browser.delegates.openTranslatePage
@@ -120,6 +121,7 @@ internal class BrowserMenuActions(
     val onDownloads: () -> Unit = {},
     val onOpenDownloadSettings: () -> Unit = {},
     val onMediaCapture: () -> Unit = {},
+    val onGrabber: () -> Unit = {},
     val onUserScripts: () -> Unit = {},
     val onOpenUserScriptsSettings: () -> Unit = {},
     val onQuiverGuard: () -> Unit = {},
@@ -241,6 +243,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onDownloads = { dismiss(); onMenuDownloads() },
     onOpenDownloadSettings = { dismiss(); openSettingsPage("download_settings") },
     onMediaCapture = { dismiss(); prefs[MediaCapturePrefs.ENABLED] = !prefs[MediaCapturePrefs.ENABLED] },
+    onGrabber = { dismiss(); openGrabber() },
     onUserScripts = { dismiss(); UserScriptState.setEnabled(this, !UserScriptState.isEnabled(this)) },
     onOpenUserScriptsSettings = { dismiss(); startActivity(Intent(this, UserScriptsActivity::class.java)) },
     onQuiverGuard = { dismiss(); toggleQuiverGuard() },

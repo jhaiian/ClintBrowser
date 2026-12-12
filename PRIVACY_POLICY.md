@@ -93,6 +93,14 @@ The Accessibility page in Settings lets you change the font size on websites, al
 
 ---
 
+## Grabber
+
+Grabber lists the files on a web page so you can download several at once. When you open it from the browser menu, Clint Gecko reads the links on the page you're viewing. For a deeper scan, or when you type a page address, Clint Gecko loads that page and, for scan depths above 1, other pages on the same website, up to 50 pages, to find more files. These requests are sent from your device straight to the website, the same way the page itself would load, and they include your user agent and the cookies of the profile or Incognito session you opened Grabber from. Clint Gecko may also contact a website to check the size of a file and to show a preview of an image, video, audio, or subtitle file. Sites blocked by Website Blocker are skipped.
+
+The file types you choose, your custom extensions, and your view and filter choices are saved on your device. The results of a scan stay on your device and are not saved after you close Grabber. Files you download follow the rules in the Downloads section above. Clint Gecko does not send scan results or page addresses to any server of its own.
+
+---
+
 ## Video Player
 
 Clint Browser's video player shows its own controls over videos on websites.

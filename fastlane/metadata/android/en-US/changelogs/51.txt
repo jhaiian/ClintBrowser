@@ -1,0 +1,3 @@
+• New Grabber finds the files on any page so you can download them all at once
+• Faster, steadier downloads
+• Download straight from your clipboard on the Downloads screen

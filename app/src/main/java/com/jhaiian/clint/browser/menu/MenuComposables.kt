@@ -308,6 +308,11 @@ private fun menuEntryFor(
             checked = snapshot.isMediaCaptureEnabled,
             onClick = actions.onMediaCapture
         )
+        CustomizableMenuItem.GRABBER -> MenuEntryUi(
+            item, item.icon(), label,
+            enabled = snapshot.isWebPage,
+            onClick = actions.onGrabber
+        )
         CustomizableMenuItem.USER_SCRIPTS -> MenuEntryUi(
             item, item.icon(), label,
             checked = snapshot.isUserScriptsEnabled,
