@@ -1,0 +1,5 @@
+• Las pestañas personalizadas ahora admiten descargas, subida de archivos, pantalla completa y sitio de escritorio
+• Desliza rápido para cerrar el menú y las hojas inferiores
+• Los ajustes y el menú recuerdan dónde te quedaste
+• Reproduce los medios detectados con un toque
+• Las descargas detenidas se recuperan solas

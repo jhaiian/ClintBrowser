@@ -110,7 +110,7 @@ import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 import com.jhaiian.clint.browser.refreshlink.RefreshLinkSession
 import com.jhaiian.clint.browser.refreshlink.RefreshLinkTarget
 
-open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity, ConfirmDialogHostActivity {
+open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity, ConfirmDialogHostActivity, DownloadFolderPickerHost {
 
     companion object {
         const val EXTRA_SHORTCUT_ID = "extra_shortcut_id"
@@ -192,6 +192,11 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     internal var cameraImageUri: Uri? = null
 
     internal var downloadDialogFolderPickerCallback: ((Uri) -> Unit)? = null
+
+    override fun pickDownloadFolder(onPicked: (Uri) -> Unit) {
+        downloadDialogFolderPickerCallback = onPicked
+        launchDownloadDialogFolderPicker()
+    }
 
     internal val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()

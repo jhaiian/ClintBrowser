@@ -7,6 +7,8 @@ import com.jhaiian.clint.browser.webview.*
 import com.jhaiian.clint.browser.MainActivity
 
 import android.annotation.SuppressLint
+import android.content.Context
+import androidx.preference.PreferenceManager
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -108,24 +110,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         if (tabManager.activeTab?.webView !== webView) return@setDownloadListener
         if (url.startsWith("blob:")) {
             val filename = DownloadFilenameResolver.resolve(url, contentDisposition, mimetype)
-            val safeUrl = url.replace("\\", "\\\\").replace("'", "\\'")
-            val safeFilename = filename.replace("\\", "\\\\").replace("'", "\\'")
-            val safeMime = mimetype.replace("\\", "\\\\").replace("'", "\\'")
-            webView.evaluateJavascript("""
-                (function(){
-                    fetch('$safeUrl')
-                        .then(function(r){return r.blob();})
-                        .then(function(blob){
-                            var reader=new FileReader();
-                            reader.onloadend=function(){
-                                var b64=reader.result.split(',')[1];
-                                BlobDownloadBridge.receiveBlob(b64,'$safeFilename',blob.type||'$safeMime');
-                            };
-                            reader.readAsDataURL(blob);
-                        })
-                        .catch(function(e){BlobDownloadBridge.onError(e.toString());});
-                })();
-            """.trimIndent(), null)
+            webView.evaluateJavascript(blobDownloadScript(url, filename, mimetype), null)
             return@setDownloadListener
         }
         val filename = DownloadFilenameResolver.resolve(url, contentDisposition, mimetype)
@@ -161,6 +146,27 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     return webView
 }
 
+internal fun blobDownloadScript(url: String, filename: String, mimeType: String): String {
+    val safeUrl = url.replace("\\", "\\\\").replace("'", "\\'")
+    val safeFilename = filename.replace("\\", "\\\\").replace("'", "\\'")
+    val safeMime = mimeType.replace("\\", "\\\\").replace("'", "\\'")
+    return """
+        (function(){
+            fetch('$safeUrl')
+                .then(function(r){return r.blob();})
+                .then(function(blob){
+                    var reader=new FileReader();
+                    reader.onloadend=function(){
+                        var b64=reader.result.split(',')[1];
+                        BlobDownloadBridge.receiveBlob(b64,'$safeFilename',blob.type||'$safeMime');
+                    };
+                    reader.readAsDataURL(blob);
+                })
+                .catch(function(e){BlobDownloadBridge.onError(e.toString());});
+        })();
+    """.trimIndent()
+}
+
 internal fun MainActivity.installServiceWorkerMediaCapture() {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
         !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
@@ -179,8 +185,10 @@ internal fun MainActivity.installServiceWorkerMediaCapture() {
     })
 }
 
-internal fun MainActivity.buildDesktopHeaders(): Map<String, String>? {
-    if (!desktopMode.enabled) return null
+internal fun MainActivity.buildDesktopHeaders(): Map<String, String>? =
+    if (desktopMode.enabled) desktopClientHints() else null
+
+internal fun Context.desktopClientHints(): Map<String, String> {
     val defaultUA = WebSettings.getDefaultUserAgent(this)
     val majorVersion = Regex("Chrome/(\\d+)").find(defaultUA)?.groupValues?.get(1) ?: "134"
     val secChUa = "\"Chromium\";v=\"" + majorVersion + "\", \"Not-A.Brand\";v=\"24\", \"Google Chrome\";v=\"" + majorVersion + "\""
@@ -290,13 +298,15 @@ internal fun MainActivity.removeSaveDataScript(tab: BrowserTab) {
     saveDataScriptHandlers.remove(tab.id)?.remove()
 }
 
-internal fun MainActivity.buildUserAgent(): String {
+internal fun MainActivity.buildUserAgent(): String = userAgentFor(desktopMode.enabled)
+
+internal fun Context.userAgentFor(desktop: Boolean): String {
     val defaultUA = WebSettings.getDefaultUserAgent(this)
     val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUA)?.groupValues?.get(1) ?: "134.0.0.0"
     return when {
-        desktopMode.enabled ->
+        desktop ->
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeVersion + " Safari/537.36"
-        prefs.getBoolean("custom_user_agent", true) -> GenericUserAgent.mobile(defaultUA)
+        PreferenceManager.getDefaultSharedPreferences(this).getBoolean("custom_user_agent", true) -> GenericUserAgent.mobile(defaultUA)
         else ->
             defaultUA
     }
@@ -356,9 +366,11 @@ internal fun MainActivity.applyAutofillSettings() {
     ClintAutofill.cancel(this)
 }
 
-internal fun MainActivity.applyUserAgentMetadata(webView: WebView) {
+internal fun MainActivity.applyUserAgentMetadata(webView: WebView) = applyUserAgentMetadata(webView, desktopMode.enabled)
+
+internal fun Context.applyUserAgentMetadata(webView: WebView, desktop: Boolean) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
-    if (desktopMode.enabled) {
+    if (desktop) {
         val defaultUA = WebSettings.getDefaultUserAgent(this)
         val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUA)?.groupValues?.get(1) ?: "134.0.0.0"
         val majorVersion = chromeVersion.substringBefore(".")
@@ -378,7 +390,7 @@ internal fun MainActivity.applyUserAgentMetadata(webView: WebView) {
                 .setPlatform("Windows")
                 .build()
         )
-    } else if (prefs.getBoolean("custom_user_agent", true)) {
+    } else if (PreferenceManager.getDefaultSharedPreferences(this).getBoolean("custom_user_agent", true)) {
         WebSettingsCompat.setUserAgentMetadata(
             webView.settings,
             GenericUserAgent.metadata(WebSettings.getDefaultUserAgent(this))

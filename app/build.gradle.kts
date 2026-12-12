@@ -30,8 +30,8 @@ android {
         applicationId = "com.jhaiian.clint"
         minSdk = 26
         targetSdk = 37
-        versionCode = 49
-        versionName = "v1.2.8"
+        versionCode = 50
+        versionName = "v1.2.9"
     }
 
     val hasSigningConfig = localProperties.getProperty("signingConfig.storePassword") != null

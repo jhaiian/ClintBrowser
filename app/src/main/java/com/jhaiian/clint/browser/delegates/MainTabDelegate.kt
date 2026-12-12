@@ -217,6 +217,7 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
     bindTab(tab)
     prepareCacheForNavigation(tab, url)
     webView.loadUrl(url)
+    webView.onPause()
     updateTabCount()
     return tab
 }

@@ -4,6 +4,39 @@ All notable changes to Clint Browser are documented here.
 
 ---
 
+# v1.2.9
+
+A quick follow-up to v1.2.8. Custom Tabs can do a lot more now, and downloads recover from stalled connections.
+
+---
+
+## Improvements
+
+- Custom Tabs, the pages other apps open inside Clint, now handle downloads, file uploads, and fullscreen video. They also have a **Desktop site** option, and Clint remembers your choice for each site. Before, these were missing or did nothing.
+- Media Capture now has a **Play** action at the top of a detected video's menu. It replaces **Stream** and **Preview**, which did almost the same thing.
+- The Play with Lucky button is gone from the video player's overlay. You can still use it from Media Capture, the download dialog, your finished downloads, and the video link menu.
+- Flick down on the browser menu, the link and image long-press menus, and Recently closed to close them with a quick flick.
+- Settings now remembers where you were scrolled, both in the main list and inside each page.
+(Thanks to @kochurmatha-cpu for suggesting this [#141](https://github.com/jhaiian/ClintBrowser/issues/141))
+- New **Remember menu scroll position** in Settings › Look and feel. Turn it on to reopen the browser menu where you left off instead of at the top.
+- Adding a page to your homepage favorites now fills in the page's icon, so the preview in the dialog matches what you'll get.
+- Downloads now tell Android how much they've transferred, so Android is less likely to move them to a slower background job when you leave Clint.
+(Thanks to @DarkHorse313 for reporting this [#136](https://github.com/jhaiian/ClintBrowser/issues/136))
+(Thanks to @poookiekun for reporting this [#121](https://github.com/jhaiian/ClintGecko/issues/121))
+- Tabs that open in the background are now paused as soon as they start loading, which saves battery and memory.
+- Added **Buy Me a Coffee** to the Support Clint page.
+- New **Christmas** and **Doomsday** options for the **App Icon** in Settings › Look and feel, each with its own icon color. Your launcher may take a few seconds to show the new icon.
+
+---
+
+## Bug Fixes
+
+- Fixed downloads from servers that can resume but don't say so being treated as unable to resume. Clint now asks for the file in a way those servers answer, so they can be paused and resumed.
+- Fixed downloads that can't be resumed waiting up to an hour after the connection went quiet. They now reconnect after two minutes, the speed drops to zero while nothing arrives, and a stalled download shows a clear message if it still can't continue.
+(Thanks to @sankhababu21 for reporting this [#109](https://github.com/jhaiian/ClintGecko/issues/109))
+
+---
+
 # v1.2.8
 
 This update took a lot longer than usual, and here's why: I rewrote the whole codebase to make it more organized and easier to read. Settings, downloads, tabs, themes, and more now each live in one place instead of being spread around, and I removed code that nothing used anymore. It shouldn't look any different, but it makes Clint much quicker and safer for me to fix and add things to from now on. There's plenty of new stuff on top of that, so read on!

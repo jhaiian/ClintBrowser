@@ -1,10 +1,12 @@
 package com.jhaiian.clint.browser.delegates
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
+import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.downloads.DEFAULT_SPEED_LIMIT_UNIT
 import com.jhaiian.clint.downloads.DownloadRequestDialog
@@ -14,12 +16,14 @@ import com.jhaiian.clint.downloads.checkFat32FileSizeLimit
 import com.jhaiian.clint.downloads.checkStorageAvailable
 import com.jhaiian.clint.downloads.resolveSpeedLimitBytesPerSec
 import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.downloads.DownloadBlobStore
 import com.jhaiian.clint.downloads.DownloadsActivity
 import com.jhaiian.clint.mediacapture.VideoPreviewActivity
 import com.jhaiian.clint.settings.downloads.DownloadSettingsKeys
+import com.jhaiian.clint.ui.OverlayHostActivity
+import com.jhaiian.clint.ui.SnackbarHostActivity
 import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
-import com.jhaiian.clint.downloads.DownloadBlobStore
 import com.jhaiian.clint.downloads.DownloadFileHelper
 import com.jhaiian.clint.downloads.mega.MegaLink
 import com.jhaiian.clint.downloads.sendToExternalDownloadManager
@@ -28,6 +32,22 @@ import java.io.File
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.downloads.DownloadManagerAppIds
 import com.jhaiian.clint.util.copyToClipboard
+
+interface DownloadFolderPickerHost : OverlayHostActivity {
+    fun pickDownloadFolder(onPicked: (Uri) -> Unit)
+}
+
+internal fun Context.handsOffToExternalDownloadManager(
+    url: String,
+    filename: String,
+    userAgent: String,
+    referer: String,
+    cookies: String
+): Boolean {
+    val downloadManagerApp = PreferenceManager.getDefaultSharedPreferences(this)[DownloadSettingsKeys.DOWNLOAD_MANAGER]
+    return downloadManagerApp != DownloadManagerAppIds.CLINT &&
+        sendToExternalDownloadManager(this, downloadManagerApp, url, filename, userAgent, referer, cookies)
+}
 
 internal fun MainActivity.showDownloadDialog(
     url: String,
@@ -38,17 +58,38 @@ internal fun MainActivity.showDownloadDialog(
     forceQuick: Boolean = false,
     pageUrl: String = referer
 ) {
-    val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-    val downloadManagerApp = prefs[DownloadSettingsKeys.DOWNLOAD_MANAGER]
-    if (downloadManagerApp != DownloadManagerAppIds.CLINT &&
-        sendToExternalDownloadManager(this, downloadManagerApp, url, filename, userAgent, referer, cookies)
-    ) {
-        return
-    }
+    if (handsOffToExternalDownloadManager(url, filename, userAgent, referer, cookies)) return
     MegaLink.parse(url)?.let { link ->
         showMegaDownload(link, userAgent)
         return
     }
+    mountLinkDownloadDialog(url, filename, userAgent, referer, cookies, forceQuick) { submission, dismiss, onRename ->
+        initiateDownload(
+            url, submission.filename, userAgent, referer, cookies,
+            submission.retryEnabled, submission.unmeteredOnly, submission.splitParts, submission.multithreadingParts, submission.speedLimitBytesPerSec,
+            submission.locationMode, submission.customLocationUri, submission.categorizeEnabled, submission.scheduledStartAtMillis,
+            onDismiss = dismiss,
+            onRename = onRename,
+            onStarted = {
+                if (submission.startPaused) showDownloadAddedSnackbar(submission.filename)
+                else showDownloadStartedSnackbar(submission.filename, submission.locationMode, submission.customLocationUri)
+            },
+            pageUrl = pageUrl,
+            startPaused = submission.startPaused
+        )
+    }
+}
+
+internal fun <T> T.mountLinkDownloadDialog(
+    url: String,
+    filename: String,
+    userAgent: String,
+    referer: String,
+    cookies: String,
+    forceQuick: Boolean,
+    onSubmit: (DownloadRequestSubmission, dismiss: () -> Unit, onRename: () -> Unit) -> Unit
+) where T : ClintActivity, T : DownloadFolderPickerHost {
+    val prefs = PreferenceManager.getDefaultSharedPreferences(this)
     mountDownloadRequestDialog(
         forceQuick = forceQuick,
         url = url,
@@ -69,30 +110,16 @@ internal fun MainActivity.showDownloadDialog(
         initialSpeedLimitUnit = prefs[DownloadSettingsKeys.SPEED_LIMIT_UNIT],
         onPlay = { name -> VideoPreviewActivity.startDirect(this, url, name, userAgent, referer, cookies) },
         onPlayWithLucky = { name -> LuckyHandoff.playStream(this, url, name, userAgent, referer, cookies) },
-        onSubmit = { submission, dismiss, onRename ->
-            initiateDownload(
-                url, submission.filename, userAgent, referer, cookies,
-                submission.retryEnabled, submission.unmeteredOnly, submission.splitParts, submission.multithreadingParts, submission.speedLimitBytesPerSec,
-                submission.locationMode, submission.customLocationUri, submission.categorizeEnabled, submission.scheduledStartAtMillis,
-                onDismiss = dismiss,
-                onRename = onRename,
-                onStarted = {
-                    if (submission.startPaused) showDownloadAddedSnackbar(submission.filename)
-                    else showDownloadStartedSnackbar(submission.filename, submission.locationMode, submission.customLocationUri)
-                },
-                pageUrl = pageUrl,
-                startPaused = submission.startPaused
-            )
-        }
+        onSubmit = onSubmit
     )
 }
 
-internal fun MainActivity.showDownloadDialogForBlob(
+internal fun <T> T.showDownloadDialogForBlob(
     blob: File,
     filename: String,
     mimeType: String,
     forceQuick: Boolean = false
-) {
+) where T : ClintActivity, T : DownloadFolderPickerHost, T : SnackbarHostActivity {
     val blobLabel = getString(R.string.download_dialog_blob_label)
     mountDownloadRequestDialog(
         forceQuick = forceQuick,
@@ -127,21 +154,7 @@ internal fun MainActivity.showDownloadDialogForBlob(
     )
 }
 
-internal fun MainActivity.downloadBase64Blob(base64: String, filename: String, mimeType: String, forceQuick: Boolean = false) {
-    val appContext = applicationContext
-    Thread {
-        val blob = DownloadBlobStore.fromBase64(appContext, base64)
-        runOnUiThread {
-            when {
-                blob == null -> Toast.makeText(appContext, R.string.download_response_failed, Toast.LENGTH_SHORT).show()
-                isFinishing || isDestroyed -> ClintDownloadManager.enqueueBlob(appContext, blob, filename, mimeType)
-                else -> showDownloadDialogForBlob(blob, filename, mimeType, forceQuick)
-            }
-        }
-    }.start()
-}
-
-internal fun MainActivity.showDownloadAddedSnackbar(filename: String) {
+internal fun <T> T.showDownloadAddedSnackbar(filename: String) where T : ClintActivity, T : SnackbarHostActivity {
     showClintSnackbar(
         message = getString(R.string.download_added_paused, filename),
         actionLabel = getString(R.string.download_started_view_action),
@@ -149,7 +162,7 @@ internal fun MainActivity.showDownloadAddedSnackbar(filename: String) {
     )
 }
 
-internal fun MainActivity.showDownloadStartedSnackbar(filename: String, locationMode: String, customLocationUri: String?) {
+internal fun <T> T.showDownloadStartedSnackbar(filename: String, locationMode: String, customLocationUri: String?) where T : ClintActivity, T : SnackbarHostActivity {
     if (DownloadFileHelper.isCustomLocationAccessible(this, locationMode, customLocationUri)) {
         showClintSnackbar(
             message = getString(R.string.toast_downloading, filename),
@@ -159,11 +172,11 @@ internal fun MainActivity.showDownloadStartedSnackbar(filename: String, location
     }
 }
 
-internal fun MainActivity.copyDownloadRequestLink(text: String) {
+internal fun Context.copyDownloadRequestLink(text: String) {
     copyToClipboard(getString(R.string.download_dialog_link_clip_label), text, getString(R.string.download_dialog_link_copied))
 }
 
-internal fun MainActivity.mountDownloadRequestDialog(
+internal fun <T> T.mountDownloadRequestDialog(
     forceQuick: Boolean = false,
     allowQuick: Boolean = true,
     url: String,
@@ -193,7 +206,7 @@ internal fun MainActivity.mountDownloadRequestDialog(
     onPlay: ((filename: String) -> Unit)? = null,
     onPlayWithLucky: ((filename: String) -> Unit)? = null,
     onSubmit: (DownloadRequestSubmission, dismiss: () -> Unit, onRename: () -> Unit) -> Unit
-) {
+) where T : ClintActivity, T : DownloadFolderPickerHost {
     val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
     val dismiss: () -> Unit = { overlayContent = null }
@@ -229,14 +242,13 @@ internal fun MainActivity.mountDownloadRequestDialog(
                 onPlayWithLucky = onPlayWithLucky,
                 fragmentManager = supportFragmentManager,
                 onLaunchFolderPicker = { onPicked ->
-                    downloadDialogFolderPickerCallback = { uri ->
+                    pickDownloadFolder { uri ->
                         contentResolver.takePersistableUriPermission(
                             uri,
                             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                         )
                         onPicked(uri)
                     }
-                    launchDownloadDialogFolderPicker()
                 },
                 onDismiss = dismiss,
                 onSubmit = { submission, onDismissFromSubmit, onRename -> onSubmit(submission, onDismissFromSubmit, onRename) }
@@ -268,13 +280,33 @@ internal fun MainActivity.mountDownloadRequestDialog(
     mountFull()
 }
 
+internal fun downloadFolderPickerIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+    addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+    )
+}
+
 internal fun MainActivity.launchDownloadDialogFolderPicker() {
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-        addFlags(
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        )
-    }
-    downloadDialogFolderPickerLauncher.launch(intent)
+    downloadDialogFolderPickerLauncher.launch(downloadFolderPickerIntent())
+}
+
+internal fun <T> T.downloadBase64Blob(
+    base64: String,
+    filename: String,
+    mimeType: String,
+    forceQuick: Boolean = false
+) where T : ClintActivity, T : DownloadFolderPickerHost, T : SnackbarHostActivity {
+    val appContext = applicationContext
+    Thread {
+        val blob = DownloadBlobStore.fromBase64(appContext, base64)
+        runOnUiThread {
+            when {
+                blob == null -> Toast.makeText(appContext, R.string.download_response_failed, Toast.LENGTH_SHORT).show()
+                isFinishing || isDestroyed -> ClintDownloadManager.enqueueBlob(appContext, blob, filename, mimeType)
+                else -> showDownloadDialogForBlob(blob, filename, mimeType, forceQuick)
+            }
+        }
+    }.start()
 }
