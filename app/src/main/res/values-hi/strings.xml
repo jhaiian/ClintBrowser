@@ -2972,6 +2972,8 @@
     <string name="video_player_play">चलाएं</string>
     <string name="video_player_pause">रोकें</string>
     <string name="custom_tab_open_in_clint">Clint में खोलें</string>
+    <string name="menu_zoom_in">ज़ूम इन करें</string>
+    <string name="menu_zoom_out">ज़ूम आउट करें</string>
     <string name="menu_find_in_page">पेज में खोजें</string>
     <string name="find_hint">पेज में खोजें</string>
     <string name="find_counter">%1$d/%2$d</string>

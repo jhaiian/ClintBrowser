@@ -2998,6 +2998,8 @@
     <string name="video_player_play">Play</string>
     <string name="video_player_pause">Pause</string>
     <string name="custom_tab_open_in_clint">Open in Clint</string>
+    <string name="menu_zoom_in">Zoom in</string>
+    <string name="menu_zoom_out">Zoom out</string>
     <string name="menu_find_in_page">Find in page</string>
     <string name="find_hint">Find in page</string>
     <string name="find_counter">%1$d/%2$d</string>

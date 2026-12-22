@@ -135,6 +135,7 @@ internal class BrowserMenuActions(
     val onSettings: () -> Unit = {},
     val onReaderMode: () -> Unit = {},
     val onFindInPage: () -> Unit = {},
+    val onPageZoom: () -> Unit = {},
     val onDataSaver: () -> Unit = {},
     val onOpenDataSaverSettings: () -> Unit = {},
     val onOpenDesktopModeSettings: () -> Unit = {},
@@ -225,7 +226,10 @@ internal suspend fun MainActivity.loadMenuPageState(url: String): BrowserMenuPag
     }
 }
 
-internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActions = BrowserMenuActions(
+internal fun MainActivity.buildMenuActions(
+    dismiss: () -> Unit,
+    showZoom: (PageZoom) -> Unit
+): BrowserMenuActions = BrowserMenuActions(
     onGoBack = { dismiss(); navGoBack() },
     onGoForward = { dismiss(); navGoForward() },
     onHome = { dismiss(); navGoHome() },
@@ -257,6 +261,19 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onSettings = { dismiss(); onMenuSettings() },
     onReaderMode = { dismiss(); openReaderMode() },
     onFindInPage = { dismiss(); openFind() },
+    onPageZoom = {
+        dismiss()
+        val view = tabManager.activeTab?.webView
+        val url = view?.url
+        if (view != null && url != null && !isClintHomeUrl(url) &&
+            (url.startsWith("http://") || url.startsWith("https://"))) {
+            showZoom(PageZoom(
+                isCurrentPage = { tabManager.activeTab?.webView === view && view.url == url },
+                zoomIn = view::zoomIn,
+                zoomOut = view::zoomOut
+            ))
+        }
+    },
     onDataSaver = { dismiss(); prefs[DataSaverMode.ENABLED] = !prefs[DataSaverMode.ENABLED] },
     onOpenDataSaverSettings = { dismiss(); openSettingsPage("data_saver") },
     onOpenDesktopModeSettings = { dismiss(); startActivity(Intent(this, DesktopModeActivity::class.java)) },

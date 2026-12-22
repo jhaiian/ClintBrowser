@@ -2888,6 +2888,8 @@
     <string name="video_player_play">Wiedergabe</string>
     <string name="video_player_pause">Pause</string>
     <string name="custom_tab_open_in_clint">In Clint öffnen</string>
+    <string name="menu_zoom_in">Vergrößern</string>
+    <string name="menu_zoom_out">Verkleinern</string>
     <string name="menu_find_in_page">Auf Seite suchen</string>
     <string name="find_hint">Auf Seite suchen</string>
     <string name="find_counter">%1$d/%2$d</string>

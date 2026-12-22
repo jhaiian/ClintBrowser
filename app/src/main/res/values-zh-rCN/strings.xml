@@ -2859,6 +2859,8 @@
     <string name="video_player_play">播放</string>
     <string name="video_player_pause">暂停</string>
     <string name="custom_tab_open_in_clint">在 Clint 中打开</string>
+    <string name="menu_zoom_in">放大</string>
+    <string name="menu_zoom_out">缩小</string>
     <string name="menu_find_in_page">在页面中查找</string>
     <string name="find_hint">在页面中查找</string>
     <string name="find_counter">%1$d/%2$d</string>

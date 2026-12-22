@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.jhaiian.clint.R
 import com.jhaiian.clint.util.BoolPref
@@ -57,6 +58,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     HISTORY("history", MenuSection.GRID),
     READER_MODE("reader_mode", MenuSection.LIST),
     FIND_IN_PAGE("find_in_page", MenuSection.LIST),
+    PAGE_ZOOM("page_zoom", MenuSection.LIST),
     TRANSLATE("translate", MenuSection.TOGGLES),
     DESKTOP_MODE("desktop_mode", MenuSection.TOGGLES),
     WEB_THEME("web_theme", MenuSection.TOGGLES),
@@ -165,6 +167,7 @@ fun CustomizableMenuItem.icon(): ImageVector = when (this) {
     CustomizableMenuItem.HISTORY -> Icons.Filled.History
     CustomizableMenuItem.READER_MODE -> Icons.AutoMirrored.Filled.ChromeReaderMode
     CustomizableMenuItem.FIND_IN_PAGE -> Icons.Filled.FindInPage
+    CustomizableMenuItem.PAGE_ZOOM -> Icons.Filled.ZoomIn
     CustomizableMenuItem.TRANSLATE -> Icons.Filled.Translate
     CustomizableMenuItem.DESKTOP_MODE -> Icons.Filled.DesktopWindows
     CustomizableMenuItem.WEB_THEME -> Icons.Filled.Contrast
@@ -194,6 +197,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.HISTORY -> R.string.menu_history
     CustomizableMenuItem.READER_MODE -> R.string.reader_mode
     CustomizableMenuItem.FIND_IN_PAGE -> R.string.menu_find_in_page
+    CustomizableMenuItem.PAGE_ZOOM -> R.string.accessibility_section_zoom
     CustomizableMenuItem.TRANSLATE -> R.string.translation_menu_translate
     CustomizableMenuItem.DESKTOP_MODE -> R.string.desktop_mode
     CustomizableMenuItem.WEB_THEME -> R.string.web_theme

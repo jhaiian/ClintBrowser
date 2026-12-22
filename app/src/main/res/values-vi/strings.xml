@@ -2859,6 +2859,8 @@
     <string name="video_player_play">Phát</string>
     <string name="video_player_pause">Tạm dừng</string>
     <string name="custom_tab_open_in_clint">Mở trong Clint</string>
+    <string name="menu_zoom_in">Phóng to</string>
+    <string name="menu_zoom_out">Thu nhỏ</string>
     <string name="menu_find_in_page">Tìm trong trang</string>
     <string name="find_hint">Tìm trong trang</string>
     <string name="find_counter">%1$d/%2$d</string>

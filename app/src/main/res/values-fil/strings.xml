@@ -2977,6 +2977,8 @@
     <string name="video_player_play">I-play</string>
     <string name="video_player_pause">I-pause</string>
     <string name="custom_tab_open_in_clint">Buksan sa Clint</string>
+    <string name="menu_zoom_in">Mag-zoom in</string>
+    <string name="menu_zoom_out">Mag-zoom out</string>
     <string name="menu_find_in_page">Maghanap sa pahina</string>
     <string name="find_hint">Maghanap sa pahina</string>
     <string name="find_counter">%1$d/%2$d</string>

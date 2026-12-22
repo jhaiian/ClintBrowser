@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -104,7 +106,11 @@ internal fun MenuTriggerButton(activity: MainActivity, modifier: Modifier = Modi
     val colors = LocalClintColors.current
     val configuration = LocalConfiguration.current
     val maxMenuHeight = configuration.screenHeightDp.dp * 0.9f
-    val actions = remember(activity) { activity.buildMenuActions(dismiss = { expanded = false }) }
+    val tabId = activity.uiState.activeTabId
+    var zoom by remember(activity, tabId) { mutableStateOf<PageZoom?>(null) }
+    val actions = remember(activity, tabId) {
+        activity.buildMenuActions(dismiss = { expanded = false }, showZoom = { zoom = it })
+    }
     val rememberScroll = activity.prefs[MenuPrefs.REMEMBER_SCROLL]
     val scrollResetKey = if (rememberScroll) null else openCount
     val popupScrollState = remember(scrollResetKey) { ScrollState(0) }
@@ -131,6 +137,9 @@ internal fun MenuTriggerButton(activity: MainActivity, modifier: Modifier = Modi
             )
         }
 
+        zoom?.let { controls ->
+            PageZoomMenu(controls, onDismiss = { zoom = null })
+        }
         val menuStyle = activity.prefs.getString("menu_style", "popup") ?: "popup"
         val currentSnapshot = snapshot
         if (menuStyle == "bottom_sheet") {
@@ -145,6 +154,30 @@ internal fun MenuTriggerButton(activity: MainActivity, modifier: Modifier = Modi
                 scrollState = popupScrollState
             ) {
                 if (currentSnapshot != null) BrowserMenuContent(currentSnapshot, actions, popup = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageZoomMenu(controls: PageZoom, onDismiss: () -> Unit) {
+    val colors = LocalClintColors.current
+    ClintDropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = controls.canDecrease, onClick = { if (!controls.decrease()) onDismiss() }) {
+                Icon(
+                    Icons.Filled.ZoomOut, stringResource(R.string.menu_zoom_out),
+                    tint = if (controls.canDecrease) colors.iconTint else colors.iconTint.copy(alpha = 0.38f)
+                )
+            }
+            IconButton(enabled = controls.canIncrease, onClick = { if (!controls.increase()) onDismiss() }) {
+                Icon(
+                    Icons.Filled.ZoomIn, stringResource(R.string.menu_zoom_in),
+                    tint = if (controls.canIncrease) colors.iconTint else colors.iconTint.copy(alpha = 0.38f)
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = colors.iconTint)
             }
         }
     }
@@ -344,6 +377,7 @@ private fun menuEntryFor(
         CustomizableMenuItem.HISTORY -> MenuEntryUi(item, item.icon(), label, onClick = actions.onHistory)
         CustomizableMenuItem.READER_MODE -> MenuEntryUi(item, item.icon(), label, onClick = actions.onReaderMode)
         CustomizableMenuItem.FIND_IN_PAGE -> MenuEntryUi(item, item.icon(), label, enabled = snapshot.isWebPage, onClick = actions.onFindInPage)
+        CustomizableMenuItem.PAGE_ZOOM -> MenuEntryUi(item, item.icon(), label, enabled = snapshot.isWebPage, onClick = actions.onPageZoom)
         CustomizableMenuItem.TRANSLATE -> MenuEntryUi(
             item, item.icon(), label,
             enabled = snapshot.canTranslatePage,

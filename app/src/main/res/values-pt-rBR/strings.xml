@@ -2975,6 +2975,8 @@
     <string name="video_player_play">Reproduzir</string>
     <string name="video_player_pause">Pausar</string>
     <string name="custom_tab_open_in_clint">Abrir no Clint</string>
+    <string name="menu_zoom_in">Ampliar</string>
+    <string name="menu_zoom_out">Reduzir</string>
     <string name="menu_find_in_page">Localizar na página</string>
     <string name="find_hint">Localizar na página</string>
     <string name="find_counter">%1$d/%2$d</string>
