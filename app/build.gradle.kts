@@ -124,6 +124,8 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.sharetarget:sharetarget:1.2.0")
