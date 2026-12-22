@@ -55,15 +55,15 @@
   function serialize(block) {
     var nodes = [];
     var chars = 0;
-    var meaningful = false;
+    var textNodes = [];
     function walk(parent) {
       var out = "";
       for (var child = parent.firstChild; child; child = child.nextSibling) {
         if (child.nodeType === 3) {
           var value = child.nodeValue;
-          if (hasText(value)) meaningful = true;
+          if (hasText(value)) textNodes.push(child);
           chars += value.length;
-          out += escapeHtml(value);
+          if (chars <= MAX_UNIT_CHARS) out += escapeHtml(value);
         } else if (child.nodeType === 1) {
           var tag = child.tagName.toLowerCase();
           var id = nodes.length;
@@ -84,8 +84,59 @@
       return out;
     }
     var html = walk(block);
-    if (!meaningful || chars > MAX_UNIT_CHARS) return null;
+    if (!textNodes.length) return null;
+    if (chars > MAX_UNIT_CHARS) return { textNodes: textNodes };
     return { html: html, nodes: nodes };
+  }
+
+  // Split text, never serialized markup. Keep whitespace at the join out of
+  // the model and avoid cutting a surrogate pair in text without spaces.
+  function chunkEnd(value, start) {
+    var end = start + MAX_BATCH_CHARS;
+    if (end >= value.length) return value.length;
+    for (var i = end; i > start + MAX_BATCH_CHARS / 2; i--) {
+      if (/\s|[。！？]/.test(value[i - 1])) return i;
+    }
+    return /[\uD800-\uDBFF]/.test(value[end - 1]) ? end - 1 : end;
+  }
+
+  function enqueueLongBlock(block, textNodes) {
+    var group = { block: block, version: versionOf(block), edits: [], pending: 0 };
+    textNodes.forEach(function (node) {
+      var edit = { node: node, original: node.data, parts: [] };
+      group.edits.push(edit);
+      var start = 0;
+      while (start < edit.original.length) {
+        var end = chunkEnd(edit.original, start);
+        var part = edit.original.slice(start, end);
+        start = end;
+        var text = part.trim();
+        if (hasText(text)) {
+          var offset = part.indexOf(text);
+          edit.parts.push(part.slice(0, offset));
+          group.pending++;
+          queue.push({ kind: "part", group: group, edit: edit, index: edit.parts.length, text: text, html: false });
+          edit.parts.push(null, part.slice(offset + text.length));
+        } else {
+          edit.parts.push(part);
+        }
+      }
+    });
+  }
+
+  function applyPart(item, result) {
+    var group = item.group;
+    item.edit.parts[item.index] = result;
+    // Commit the whole block together, even when it spans several requests.
+    if (--group.pending || group.version !== versionOf(group.block) || !group.block.isConnected) return;
+    if (group.edits.some(function (edit) {
+      return edit.node.data !== edit.original || blockOf(edit.node) !== group.block || isSkipped(edit.node.parentElement);
+    })) return;
+    group.edits.forEach(function (edit) {
+      var parent = edit.node.parentElement;
+      if (!snapshots.has(parent)) snapshots.set(parent, Array.prototype.slice.call(parent.childNodes));
+      parent.replaceChild(document.createTextNode(edit.parts.join("")), edit.node);
+    });
   }
 
   function rebuild(live, translated, nodes, used) {
@@ -206,14 +257,21 @@
         if (visibility) visibility.unobserve(item.block);
         if (!item.block.isConnected || translatedBlocks.has(item.block)) continue;
         var serialized = serialize(item.block);
-        if (!serialized) {
+        if (!serialized || serialized.textNodes) {
           translatedBlocks.add(item.block);
+          if (serialized) enqueueLongBlock(item.block, serialized.textNodes);
           continue;
         }
         item.nodes = serialized.nodes;
         item.text = serialized.html;
         item.version = versionOf(item.block);
         item.html = true;
+      } else if (item.kind === "part") {
+        if (!item.group.block.isConnected || item.group.version !== versionOf(item.group.block)) continue;
+        if (batch.length && chars + item.text.length > MAX_BATCH_CHARS) {
+          queue.unshift(item);
+          break;
+        }
       } else if (item.kind === "attr") {
         if (!item.element.isConnected || item.element.getAttribute(item.name) !== item.value) continue;
         item.text = item.value;
@@ -379,6 +437,8 @@
           try {
             if (item.kind === "block") {
               applyBlock(item, result);
+            } else if (item.kind === "part") {
+              applyPart(item, result);
             } else if (item.kind === "attr") {
               if (item.element.getAttribute(item.name) !== item.value) return;
               attributeSnapshots.push({ element: item.element, name: item.name, original: item.value, translated: result });

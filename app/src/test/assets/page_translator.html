@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Open directly in a browser. The fake bridge exercises the production queue and DOM updates. -->
+<body>
+<div id="fixture"></div>
+<pre id="report"></pre>
+<script>
+  const fixture = document.getElementById("fixture");
+  const report = document.getElementById("report");
+  let requests, idle, beforeReply;
+  window.ClintTranslateBridge = {
+    request(id, batch, json) {
+      const items = JSON.parse(json);
+      requests.push(items);
+      if (beforeReply) beforeReply();
+      const results = items.map(item => item.t.replace(/source/g, "target"));
+      setTimeout(() => window.__clintTranslate.receive(id, batch, results), 0);
+    },
+    idle() { idle(); }
+  };
+</script>
+<script src="../../main/assets/JavaScript/page_translator.js"></script>
+<script>
+  const translator = window.__clintTranslate;
+  function check(ok, message) {
+    if (!ok) throw new Error(message);
+  }
+  async function test(name, setup, verify, onRequest, restored) {
+    requests = [];
+    beforeReply = onRequest;
+    fixture.replaceChildren();
+    setup();
+    const original = fixture.innerHTML;
+    try {
+      await new Promise(resolve => {
+        idle = resolve;
+        translator.start(name);
+      });
+      verify(requests.flat());
+      translator.restore();
+      if (restored) restored();
+      else check(fixture.innerHTML === original, "restore changed the original markup");
+      report.textContent += "PASS " + name + "\n";
+    } catch (error) {
+      translator.restore();
+      report.textContent += "FAIL " + name + " — " + error.message + "\n";
+    }
+  }
+
+  (async function () {
+    await test("at the limit", () => {
+      fixture.textContent = "source" + "a".repeat(7994);
+    }, items => {
+      check(items.length === 1 && items[0].h, "normal HTML path lost");
+      check(fixture.textContent.startsWith("target"), "missing translation");
+    });
+
+    const text = " source   ".repeat(1700);
+    let partial = false;
+    await test("long paragraph across batches", () => {
+      fixture.textContent = text;
+    }, items => {
+      check(requests.length > 1, "paragraph was skipped or sent whole");
+      check(!partial, "a partial translation was displayed");
+      check(requests.every(batch => batch.reduce((sum, item) => sum + item.t.length, 0) <= 5000), "batch too large");
+      check(items.every(item => !item.h && item.t.length <= 5000), "unbounded or HTML chunk");
+      check(fixture.textContent === text.replace(/source/g, "target"), "missing words or whitespace");
+    }, () => {
+      if (fixture.textContent !== text) partial = true;
+    });
+
+    await test("many small nodes over the limit", () => {
+      fixture.innerHTML = ("<b>" + "source".repeat(25) + "</b>").repeat(64);
+    }, items => {
+      check(requests.length === 2 && items.length === 64, "wrong batch size");
+      check(fixture.textContent === "target".repeat(1600), "one or more nodes missing");
+    });
+
+    let link;
+    await test("inline markup and excluded descendants", () => {
+      fixture.innerHTML = 'source <a href="#keep">source</a><code>source</code><span translate="no">source</span><p>source</p>';
+      link = fixture.querySelector("a");
+      fixture.prepend("source ".repeat(1200));
+    }, () => {
+      check(fixture.firstChild.data === "target ".repeat(1200), "long text missing");
+      check(fixture.querySelector("a") === link && link.textContent === "target", "link lost");
+      check(fixture.querySelector("code").textContent === "source", "code translated");
+      check(fixture.querySelector("span").textContent === "source", "translate=no ignored");
+      check(fixture.querySelector("p").textContent === "target", "nested block lost");
+    });
+
+    const unbroken = "a".repeat(4999) + "😀" + "山".repeat(5099) + "source";
+    await test("unbroken Unicode text", () => {
+      fixture.textContent = unbroken;
+    }, items => {
+      check(items.length > 1, "unbroken text was skipped or sent whole");
+      check(items.every(item => !/[\uD800-\uDFFF]/u.test(item.t)), "broken Unicode boundary");
+      check(fixture.textContent === unbroken.replace("source", "target"), "wrong join");
+    });
+
+    await test("removing the paragraph during a request", () => {
+      fixture.innerHTML = "<p>" + text + "</p>";
+    }, () => {
+      check(requests.length === 1 && !fixture.firstChild, "detached content processed");
+    }, () => fixture.replaceChildren(), () => {
+      check(!fixture.firstChild, "restore brought back the removed paragraph");
+    });
+
+    await test("a page edit while waiting for a reply", () => {
+      fixture.textContent = text;
+    }, () => {
+      check(fixture.textContent === "target replacement", "stale reply overwrote the edit");
+    }, () => {
+      if (requests.length === 1) fixture.firstChild.data = "source replacement";
+    }, () => {
+      check(fixture.textContent === "source replacement", "restore undid the page edit");
+    });
+    report.dataset.done = "true";
+  })().catch(error => {
+    report.textContent += "FAIL " + error.message;
+    report.dataset.done = "true";
+  });
+</script>
