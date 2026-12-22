@@ -64,6 +64,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.browser.find.openFind
+import com.jhaiian.clint.browser.menu.onMenuBookmarks
 import com.jhaiian.clint.browser.menu.onMenuDownloads
 import com.jhaiian.clint.browser.menu.onMenuHistory
 import com.jhaiian.clint.browser.menu.onMenuShare
@@ -874,6 +875,7 @@ private fun bottomActionEnabled(action: BottomBarAction, state: MainUiState): Bo
     BottomBarAction.BACK -> state.canGoBack
     BottomBarAction.FORWARD -> state.canGoForward
     BottomBarAction.BOOKMARK -> state.hasActiveUrl
+    BottomBarAction.TRANSLATE -> !state.isHomePage && state.canTranslatePage
     BottomBarAction.SHARE, BottomBarAction.FIND_IN_PAGE -> state.hasActiveUrl && !state.isHomePage
     else -> true
 }
@@ -891,6 +893,8 @@ private fun performBottomAction(activity: MainActivity, state: MainUiState, acti
         BottomBarAction.HOME -> activity.navGoHome()
         BottomBarAction.RELOAD -> activity.navRefreshOrStop()
         BottomBarAction.BOOKMARK -> activity.navToggleBookmark()
+        BottomBarAction.BOOKMARKS -> activity.onMenuBookmarks()
+        BottomBarAction.TRANSLATE -> if (bottomActionEnabled(action, state)) activity.openTranslatePage()
         BottomBarAction.SHARE -> activity.onMenuShare()
         BottomBarAction.NEW_TAB -> if (state.isIncognito) activity.onNewIncognitoTab() else activity.onNewTab()
         BottomBarAction.TABS -> onTabCountClick()

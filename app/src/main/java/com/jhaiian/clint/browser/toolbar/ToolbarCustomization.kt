@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.History
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +77,8 @@ enum class BottomBarAction(val id: String) {
     HOME("home"),
     RELOAD("reload"),
     BOOKMARK("bookmark"),
+    BOOKMARKS("bookmarks"),
+    TRANSLATE("translate"),
     SHARE("share"),
     NEW_TAB("new_tab"),
     TABS("tabs"),
@@ -97,6 +101,8 @@ fun BottomBarAction.icon(): ImageVector = when (this) {
     BottomBarAction.HOME -> Icons.Filled.Home
     BottomBarAction.RELOAD -> Icons.Filled.Refresh
     BottomBarAction.BOOKMARK -> Icons.Filled.BookmarkBorder
+    BottomBarAction.BOOKMARKS -> Icons.Filled.Bookmarks
+    BottomBarAction.TRANSLATE -> Icons.Filled.Translate
     BottomBarAction.SHARE -> Icons.Filled.Share
     BottomBarAction.NEW_TAB -> Icons.Filled.Add
     BottomBarAction.TABS -> Icons.Filled.Tab
@@ -112,6 +118,8 @@ fun BottomBarAction.titleRes(): Int = when (this) {
     BottomBarAction.HOME -> R.string.home
     BottomBarAction.RELOAD -> R.string.refresh
     BottomBarAction.BOOKMARK -> R.string.content_desc_bookmark
+    BottomBarAction.BOOKMARKS -> R.string.menu_bookmarks
+    BottomBarAction.TRANSLATE -> R.string.translation_menu_translate
     BottomBarAction.SHARE -> R.string.share_url
     BottomBarAction.NEW_TAB -> R.string.new_tab
     BottomBarAction.TABS -> R.string.tabs

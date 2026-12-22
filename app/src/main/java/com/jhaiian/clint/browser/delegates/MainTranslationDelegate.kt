@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.home.isClintHomeUrl
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.settings.SettingsActivity
 import com.jhaiian.clint.translation.ClintTranslations
@@ -34,11 +35,14 @@ internal fun MainActivity.onTranslationOffered(view: ClintWebView) {
     uiState.translateBarRequest = TranslateBarRequest(view, tab.id, allowSiteSetting = !tab.isIncognito, offered = true)
 }
 
+internal fun canOpenTranslation(url: String): Boolean =
+    (url.startsWith("http://") || url.startsWith("https://")) && !isClintHomeUrl(url)
+
 internal fun MainActivity.openTranslatePage() {
     val tab = tabManager.activeTab ?: return
     val view = tab.webView
     val url = view.url ?: return
-    if (!url.startsWith("http://") && !url.startsWith("https://")) return
+    if (!canOpenTranslation(url)) return
     if (uiState.translateBarRequest?.webView === view) {
         uiState.translateBarRequest = null
         return

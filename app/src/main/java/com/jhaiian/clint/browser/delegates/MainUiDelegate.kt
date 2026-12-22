@@ -353,6 +353,7 @@ internal fun MainActivity.formatUrl(input: String): String {
 internal fun MainActivity.updateAddressBar(url: String) {
     val isHome = isClintHomeUrl(url)
     uiState.isHomePage = isHome
+    uiState.canTranslatePage = canOpenTranslation(url)
     if (uiState.searchOverlayOpen) return
     val shown = if (isHome) "" else url
     val secure = shown.startsWith("https://")

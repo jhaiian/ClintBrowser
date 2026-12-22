@@ -20,6 +20,7 @@ import com.jhaiian.clint.browser.delegates.openCreateFavorite
 import com.jhaiian.clint.browser.delegates.openGrabber
 import com.jhaiian.clint.browser.delegates.openNewTab
 import com.jhaiian.clint.browser.delegates.openSiteInfo
+import com.jhaiian.clint.browser.delegates.canOpenTranslation
 import com.jhaiian.clint.browser.delegates.openTranslatePage
 import com.jhaiian.clint.browser.delegates.openTranslationSettings
 import com.jhaiian.clint.browser.delegates.openWebThemeSettings
@@ -192,7 +193,7 @@ internal fun MainActivity.buildMenuSnapshot(previous: BrowserMenuSnapshot?): Bro
         canToggleTabMute = wv?.audioState?.let { it.audible || it.muted } == true,
         isTabMuted = wv?.audioState?.muted == true,
         canUseCookiesControl = tab?.isIncognito == false && isHttp,
-        canTranslatePage = isHttp,
+        canTranslatePage = canOpenTranslation(currentUrl),
         isPageTranslated = wv?.translator?.state?.value?.isRequested == true,
         layout = BrowserMenuCustomizationStore.readLayout(prefs)
     )

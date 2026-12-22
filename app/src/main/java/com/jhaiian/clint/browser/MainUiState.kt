@@ -84,6 +84,7 @@ internal class MainUiState(private val desktopMode: DesktopMode) {
     val canGoForward: Boolean get() = activePage.canGoForward
     var isBookmarked by mutableStateOf(false)
     var hasActiveUrl by mutableStateOf(false)
+    var canTranslatePage by mutableStateOf(false)
     var isHomePage by mutableStateOf(false)
     val isDesktopMode: Boolean get() = desktopMode.enabled
     var homepageRefresh by mutableIntStateOf(0)
