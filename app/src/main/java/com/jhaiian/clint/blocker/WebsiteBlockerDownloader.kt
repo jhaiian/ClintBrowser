@@ -60,7 +60,7 @@ object WebsiteBlockerDownloader {
 
         val body = response.body
         val contentLength = body.contentLength()
-        val tempFile = File.createTempFile("blocker-", ".tmp", destination.absoluteFile.parentFile)
+        val tempFile = File(destination.parentFile, "${destination.name}.tmp")
         try {
             var bytesRead = 0L
             body.byteStream().use { input ->
