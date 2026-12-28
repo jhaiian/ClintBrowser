@@ -24,6 +24,7 @@ import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jhaiian.clint.history.HistoryItem
+import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.history.SearchHistoryManager
 import com.jhaiian.clint.userscripts.maybeShowUserScriptInstallPrompt
 import com.jhaiian.clint.ui.theme.AppearancePrefs
@@ -345,7 +346,7 @@ internal fun MainActivity.confirmPendingBookmark(folderId: Long?) {
         runOnUiThread {
             updateBookmarkIcon()
             val message = if (saved) getString(R.string.bookmarks_saved_to, folder) else getString(R.string.bookmarks_save_failed)
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+            showClintSnackbar(message)
         }
     }.start()
 }

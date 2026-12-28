@@ -57,7 +57,11 @@ fun CreateBookmarkFolderDialog(
         }
     ) {
         if (failed) {
-            Text(stringResource(R.string.bookmarks_create_folder_failed), modifier = Modifier.padding(horizontal = 16.dp))
+            Text(
+                stringResource(R.string.bookmarks_create_folder_failed),
+                color = LocalClintColors.current.colorError,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
         ClintOutlinedTextField(
             enabled = !busy,
