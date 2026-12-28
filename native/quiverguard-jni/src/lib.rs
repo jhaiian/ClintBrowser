@@ -241,6 +241,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
             Err(DeserializationError::BadChecksum { .. }) => return -3,
             // Checksum passed, but the payload itself isn't valid flatbuffer data.
             Err(DeserializationError::FlatBufferParsingError(_)) => return -4,
+            Err(_) => return 0,
         }
         engine.use_resources(bundled_resources::bundled_resources());
 
