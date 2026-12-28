@@ -15,9 +15,10 @@ use adblock::engine::{DeserializationError, Engine};
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::PermissionMask;
+use jni::errors::LogErrorAndDefault;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jlong, jstring, JNI_FALSE};
-use jni::JNIEnv;
+use jni::sys::{jboolean, jlong, JNI_FALSE};
+use jni::EnvUnowned;
 use serde::Serialize;
 use std::io::Write;
 use std::panic::{self, AssertUnwindSafe};
@@ -26,18 +27,17 @@ use std::panic::{self, AssertUnwindSafe};
 // helpers
 // ---------------------------------------------------------------------------------------------
 
-fn read_jstring(env: &mut JNIEnv, s: &JString) -> String {
+fn read_jstring(env: &mut EnvUnowned, s: &JString) -> String {
     if s.is_null() {
         return String::new();
     }
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
+    env.with_env(|env| s.try_to_string(env))
+        .resolve::<LogErrorAndDefault>()
 }
 
-fn make_jstring(env: &mut JNIEnv, s: &str) -> jstring {
-    match env.new_string(s) {
-        Ok(j) => j.into_raw(),
-        Err(_) => std::ptr::null_mut(),
-    }
+fn make_jstring<'local>(env: &mut EnvUnowned<'local>, s: &str) -> JString<'local> {
+    env.with_env(|env| env.new_string(s))
+        .resolve::<LogErrorAndDefault>()
 }
 
 #[derive(Serialize)]
@@ -74,7 +74,7 @@ fn guard<T>(on_panic: T, body: impl FnOnce() -> T) -> T {
 
 #[no_mangle]
 pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeNewFilterSetBuilder(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
 ) -> jlong {
     guard(0, || {
@@ -92,13 +92,13 @@ struct AddListStats {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeAddFilterListRules(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeAddFilterListRules<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     builder_handle: jlong,
     rules: JString,
     trusted: jboolean,
-) -> jstring {
+) -> JString<'local> {
     let json = guard(error_json("panic while adding filter list"), || {
         if builder_handle == 0 {
             return error_json("builder handle is null");
@@ -134,7 +134,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 
 #[no_mangle]
 pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeDestroyFilterSetBuilder(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
     builder_handle: jlong,
 ) {
@@ -158,12 +158,12 @@ struct FinalizeResult {
 /// `output_path`. Does NOT load it as the active engine - call `nativeLoadEngine` afterwards
 /// for that.
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeFinalizeEngine(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeFinalizeEngine<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     builder_handle: jlong,
     output_path: JString,
-) -> jstring {
+) -> JString<'local> {
     let json = guard(
         serde_json::to_string(&FinalizeResult {
             success: false,
@@ -217,7 +217,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 /// mapping 1:1.
 #[no_mangle]
 pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeLoadEngine(
-    mut env: JNIEnv,
+    mut env: EnvUnowned,
     _class: JClass,
     path: JString,
 ) -> jlong {
@@ -250,7 +250,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 
 #[no_mangle]
 pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeDestroyEngine(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _class: JClass,
     handle: jlong,
 ) {
@@ -277,15 +277,15 @@ struct NetworkCheckResult {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeCheckNetworkRequest(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeCheckNetworkRequest<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     handle: jlong,
     url: JString,
     source_url: JString,
     request_type: JString,
     method: JString,
-) -> jstring {
+) -> JString<'local> {
     let json = guard(error_json("panic during network check"), || {
         if handle == 0 {
             return error_json("engine handle is null");
@@ -333,12 +333,12 @@ struct CosmeticResourcesResult {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeUrlCosmeticResources(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeUrlCosmeticResources<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     handle: jlong,
     url: JString,
-) -> jstring {
+) -> JString<'local> {
     let json = guard(error_json("panic during cosmetic lookup"), || {
         if handle == 0 {
             return error_json("engine handle is null");
@@ -361,12 +361,12 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeScriptletScript(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeScriptletScript<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     handle: jlong,
     url: JString,
-) -> jstring {
+) -> JString<'local> {
     let script = guard(String::new(), || {
         if handle == 0 {
             return String::new();
@@ -388,14 +388,14 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 // (QuiverGuardWebIntegration.ensureBridgeInstalled) since this can't be precomputed the way
 // the rest of the cosmetic script is.
 #[no_mangle]
-pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeHiddenClassIdSelectors(
-    mut env: JNIEnv,
+pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeHiddenClassIdSelectors<'local>(
+    mut env: EnvUnowned<'local>,
     _class: JClass,
     handle: jlong,
     classes_json: JString,
     ids_json: JString,
     exceptions_json: JString,
-) -> jstring {
+) -> JString<'local> {
     let json = guard("[]".to_string(), || {
         if handle == 0 {
             return "[]".to_string();
