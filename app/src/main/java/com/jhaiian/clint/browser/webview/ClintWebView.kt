@@ -2,6 +2,8 @@ package com.jhaiian.clint.browser.webview
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.ViewStructure
@@ -130,6 +132,20 @@ class ClintWebView(context: Context) : WebView(context) {
         const val FIND_MENU_ORDER = 100
         const val FIND_SELECTION_MAX_CHARS = 200
         const val MANIFEST_HREF_SCRIPT = "(function(){var l=document.querySelector('link[rel~=\"manifest\" i]');return l?l.href:'';})()"
+    }
+
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        if (isAttachedToWindow) Handler(Looper.getMainLooper()).postAtFrontOfQueue { layoutAddedViews() }
+    }
+
+    private fun layoutAddedViews() {
+        if (!isLayoutRequested || width == 0 || height == 0) return
+        measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        layout(left, top, right, bottom)
     }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
