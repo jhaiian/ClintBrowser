@@ -83,7 +83,8 @@ object QuiverGuardWebIntegration {
     internal fun scriptletScriptFor(pageUrl: String): String? {
         val script = QuiverGuardEngine.scriptletScript(pageUrl)
         if (script.isNullOrBlank()) return null
-        return "(function(){if(window['${scriptKey}a']!==true)return;\n$script\n})();"
+        return "(function(){if(window['${scriptKey}a']!==true||window['${scriptKey}s']===true)return;" +
+            "Object.defineProperty(window,'${scriptKey}s',{value:true,configurable:true});\n$script\n})();"
     }
 
     fun allowBlockedDocument(url: String) {

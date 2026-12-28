@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.GeolocationPermissions
 import androidx.preference.PreferenceManager
+import com.jhaiian.clint.downloads.DownloadAutoTuner
 import com.jhaiian.clint.history.SearchHistoryManager
 import com.jhaiian.clint.settings.datasaver.DataSaverSiteException
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
@@ -108,6 +109,9 @@ object BrowsingDataCleaner {
         if (BrowsingDataType.SITE_SETTINGS in selection) {
             withContext(Dispatchers.IO) { runCatching { SitePermissionManager.clearAll(app) } }
             DataSaverSiteException.invalidate()
+        }
+        if (BrowsingDataType.CACHE in selection) {
+            withContext(Dispatchers.IO) { runCatching { DownloadAutoTuner.clear(app) } }
         }
         withContext(Dispatchers.Main) {
             if (BrowsingDataType.COOKIES in selection) PrivacyGuard.clearCookiesAndSiteData()

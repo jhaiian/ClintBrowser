@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Contrast
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -50,6 +52,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     MEDIA_CAPTURE("media_capture", MenuSection.TOGGLES),
     GRABBER("grabber", MenuSection.LIST),
     USER_SCRIPTS("userscripts", MenuSection.TOGGLES),
+    USER_SCRIPT_COMMANDS("userscript_commands", MenuSection.LIST),
     QUIVER_GUARD("quiver_guard", MenuSection.TOGGLES),
     DISABLE_QUIVER_GUARD_FOR_SITE("disable_quiver_guard_for_site", MenuSection.LIST),
     WEBSITE_BLOCKER("website_blocker", MenuSection.TOGGLES),
@@ -64,6 +67,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     DISABLE_DATA_SAVER_FOR_SITE("disable_data_saver_for_site", MenuSection.LIST),
     MUTE_TAB("mute_tab", MenuSection.LIST),
     COOKIES_CONTROL("cookies_control", MenuSection.LIST),
+    DEVELOPER_TOOLS("developer_tools", MenuSection.LIST),
     EXIT("exit", MenuSection.LIST);
 
     companion object {
@@ -158,6 +162,7 @@ fun CustomizableMenuItem.icon(): ImageVector = when (this) {
     CustomizableMenuItem.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
     CustomizableMenuItem.GRABBER -> Icons.Filled.TravelExplore
     CustomizableMenuItem.USER_SCRIPTS -> Icons.Filled.Code
+    CustomizableMenuItem.USER_SCRIPT_COMMANDS -> Icons.Filled.Bolt
     CustomizableMenuItem.QUIVER_GUARD -> Icons.Filled.Security
     CustomizableMenuItem.DISABLE_QUIVER_GUARD_FOR_SITE -> Icons.Filled.Security
     CustomizableMenuItem.WEBSITE_BLOCKER -> Icons.Filled.Shield
@@ -172,6 +177,7 @@ fun CustomizableMenuItem.icon(): ImageVector = when (this) {
     CustomizableMenuItem.DISABLE_DATA_SAVER_FOR_SITE -> Icons.Filled.DataSaverOff
     CustomizableMenuItem.MUTE_TAB -> Icons.AutoMirrored.Filled.VolumeOff
     CustomizableMenuItem.COOKIES_CONTROL -> CookieIcon
+    CustomizableMenuItem.DEVELOPER_TOOLS -> Icons.Filled.Terminal
     CustomizableMenuItem.EXIT -> Icons.Filled.PowerSettingsNew
 }
 
@@ -187,6 +193,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.MEDIA_CAPTURE -> R.string.menu_media_capture
     CustomizableMenuItem.GRABBER -> R.string.menu_grabber
     CustomizableMenuItem.USER_SCRIPTS -> R.string.user_scripts_title
+    CustomizableMenuItem.USER_SCRIPT_COMMANDS -> R.string.menu_user_script_commands
     CustomizableMenuItem.QUIVER_GUARD -> R.string.menu_quiver_guard
     CustomizableMenuItem.DISABLE_QUIVER_GUARD_FOR_SITE -> R.string.menu_disable_quiver_guard_for_site
     CustomizableMenuItem.WEBSITE_BLOCKER -> R.string.menu_website_blocker
@@ -201,6 +208,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.DISABLE_DATA_SAVER_FOR_SITE -> R.string.menu_disable_data_saver_for_site
     CustomizableMenuItem.MUTE_TAB -> R.string.menu_mute_tab
     CustomizableMenuItem.COOKIES_CONTROL -> R.string.menu_cookies_control
+    CustomizableMenuItem.DEVELOPER_TOOLS -> R.string.menu_developer_tools
     CustomizableMenuItem.EXIT -> R.string.menu_exit
 }
 

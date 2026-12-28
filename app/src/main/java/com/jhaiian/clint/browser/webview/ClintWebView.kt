@@ -18,6 +18,8 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.jhaiian.clint.R
+import com.jhaiian.clint.devtools.DevToolsSession
+import com.jhaiian.clint.devtools.WebViewRequestLog
 import com.jhaiian.clint.privacy.IncognitoKeyboard
 import com.jhaiian.clint.translation.PageTranslator
 import org.json.JSONTokener
@@ -177,6 +179,10 @@ class ClintWebView(context: Context) : WebView(context) {
     val translator = PageTranslator(this)
 
     val audioState = TabAudioState()
+
+    val devTools = DevToolsSession()
+
+    val devToolsRequests = WebViewRequestLog()
 
     private val nativeMuteSupported: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO) }
 

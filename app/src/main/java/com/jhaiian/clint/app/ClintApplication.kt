@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.crash.CrashHandler
+import com.jhaiian.clint.devtools.DevToolsPrefs
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.ui.theme.SystemDarkState
@@ -33,6 +34,7 @@ class ClintApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashHandler.install(this)
+        DevToolsPrefs.applyRemoteDebugging(this)
         applyNightMode()
         SystemDarkState.install(this)
         loadMeasurementSystemPreference(this)

@@ -5,6 +5,7 @@ import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.quiver.QuiverGuardActivity
+import com.jhaiian.clint.quiver.QuiverGuardAutoUpdater
 import com.jhaiian.clint.quiver.QuiverGuardBlockedRequest
 import com.jhaiian.clint.quiver.engine.BlockedRequestCounter
 import com.jhaiian.clint.quiver.engine.QuiverGuardEngine
@@ -24,13 +25,23 @@ internal fun MainActivity.observeQuiverGuardCounter() {
 internal fun MainActivity.initializeQuiverGuardEngine() {
     lifecycleScope.launch(Dispatchers.IO) {
         val result = QuiverGuardWebIntegration.initialize(this@initializeQuiverGuardEngine)
-        if (result.requiresRecompile) {
+        if (!QuiverGuardWebIntegration.isEnabled(this@initializeQuiverGuardEngine)) return@launch
+        if (recoverQuiverGuardEngine(result).requiresRecompile) {
             withContext(Dispatchers.Main) {
                 showQuiverGuardRecompileRequiredDialog(result)
             }
         }
     }
 }
+
+private suspend fun MainActivity.recoverQuiverGuardEngine(
+    result: QuiverGuardEngine.PreloadResult,
+): QuiverGuardEngine.PreloadResult =
+    if (result.requiresRecompile && QuiverGuardAutoUpdater.rebuild(this)) {
+        QuiverGuardEngine.PreloadResult.LOADED
+    } else {
+        result
+    }
 
 internal fun MainActivity.showQuiverGuardRecompileRequiredDialog(reason: QuiverGuardEngine.PreloadResult) {
     val messageRes = when (reason) {
@@ -97,7 +108,7 @@ internal fun MainActivity.onQuiverGuardEnabled(enabled: Boolean) {
     }
     lifecycleScope.launch {
         val result = withContext(Dispatchers.IO) {
-            QuiverGuardWebIntegration.initialize(this@onQuiverGuardEnabled)
+            recoverQuiverGuardEngine(QuiverGuardWebIntegration.initialize(this@onQuiverGuardEnabled))
         }
         reloadActiveTabIfWeb()
         if (result.requiresRecompile) {

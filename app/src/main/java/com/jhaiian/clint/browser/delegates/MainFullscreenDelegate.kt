@@ -5,6 +5,7 @@ import com.jhaiian.clint.ui.SystemBars
 
 import android.view.View
 import android.webkit.WebChromeClient
+import android.webkit.WebView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.content.pm.ActivityInfo
@@ -30,19 +31,40 @@ internal fun MainActivity.onShowCustomView(view: View, callback: WebChromeClient
 private fun MainActivity.applyFullscreenOrientation(view: View, retry: Boolean) {
     val webView = tabManager.activeTab?.webView ?: return
     webView.evaluateJavascript(loadJsAsset("video_dimensions.js")) { result ->
-        if (fullscreenView !== view) return@evaluateJavascript
-        val parts = result?.trim('"')?.split(",")
+        if (fullscreenView !== view || requestedOrientation != shortcutOrientation()) return@evaluateJavascript
+        val size = result?.trim('"')
+        val parts = size?.split(",")
         val vw = parts?.getOrNull(0)?.toIntOrNull() ?: 0
         val vh = parts?.getOrNull(1)?.toIntOrNull() ?: 0
         if ((vw <= 0 || vh <= 0) && retry) {
             view.postDelayed({ if (fullscreenView === view) applyFullscreenOrientation(view, retry = false) }, 400)
             return@evaluateJavascript
         }
+        if (size == "none") return@evaluateJavascript
         requestedOrientation = when {
             vw > 0 && vh > 0 && vh > vw -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+}
+
+internal fun MainActivity.lockPageOrientation(webView: WebView, type: String?) {
+    if (fullscreenView == null || tabManager.activeTab?.webView !== webView) return
+    requestedOrientation = when (type) {
+        "any" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        "portrait-primary" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        "portrait-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+        "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        "landscape-primary" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        "landscape-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        else -> return
+    }
+}
+
+internal fun MainActivity.unlockPageOrientation(webView: WebView) {
+    if (fullscreenView == null || tabManager.activeTab?.webView !== webView) return
+    requestedOrientation = shortcutOrientation()
 }
 
 internal fun MainActivity.exitFullscreen() {

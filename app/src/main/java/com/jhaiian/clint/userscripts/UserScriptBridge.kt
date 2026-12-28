@@ -1,66 +1,100 @@
 package com.jhaiian.clint.userscripts
 
 import android.Manifest
-import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.net.Uri
 import android.os.Build
 import android.webkit.JavascriptInterface
-import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.core.text.HtmlCompat
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.delegates.downloadBase64Blob
+import com.jhaiian.clint.browser.delegates.openNewTab
+import com.jhaiian.clint.browser.delegates.openNewTabInBackground
 import com.jhaiian.clint.browser.delegates.postWebNotification
-import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.browser.delegates.showDownloadDialog
+import com.jhaiian.clint.downloads.DownloadFilenameResolver
 import com.jhaiian.clint.profiles.WebProfiles
-import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
-class UserScriptBridge(private val activity: MainActivity, private val webView: WebView) {
-    private val values = activity.getSharedPreferences(UserScriptStore.GM_VALUES_PREFS, Context.MODE_PRIVATE)
-    private val calls = ConcurrentHashMap<String, Call>()
+class UserScriptBridge(
+    private val activity: MainActivity,
+    private val webView: WebView,
+    private val incognito: Boolean
+) : WebViewCompat.WebMessageListener {
     private val profileId = WebProfiles.profileOf(webView)
+    private val requests = UserScriptRequests(profileId, incognito)
+    private val openedTabs = ConcurrentHashMap<String, String>()
+
+    @JavascriptInterface
+    fun isIncognito(): Boolean = incognito
 
     @JavascriptInterface
     fun getValue(token: String, key: String): String? {
         val grant = UserScriptGrants.forToken(token) ?: return null
-        return values.getString("${grant.storageKey}|$key", null)
+        return UserScriptValues.get(activity, grant.scriptId, key, incognito)
     }
 
     @JavascriptInterface
-    fun setValue(token: String, key: String, jsonValue: String) {
+    fun setValue(token: String, document: String, key: String, jsonValue: String) {
         val grant = UserScriptGrants.forToken(token) ?: return
-        values.edit().putString("${grant.storageKey}|$key", jsonValue).apply()
-        announceValueChange(grant, key, JSONObject.quote(jsonValue))
+        UserScriptValues.put(activity, grant, key, jsonValue, incognito, document)
     }
 
     @JavascriptInterface
-    fun deleteValue(token: String, key: String) {
+    fun deleteValue(token: String, document: String, key: String) {
         val grant = UserScriptGrants.forToken(token) ?: return
-        values.edit().remove("${grant.storageKey}|$key").apply()
-        announceValueChange(grant, key, "null")
+        UserScriptValues.put(activity, grant, key, null, incognito, document)
     }
 
     @JavascriptInterface
     fun listValues(token: String): String {
         val grant = UserScriptGrants.forToken(token) ?: return "[]"
-        val prefix = "${grant.storageKey}|"
-        val out = JSONArray()
-        values.all.keys.filter { it.startsWith(prefix) }.forEach { out.put(it.removePrefix(prefix)) }
-        return out.toString()
+        return JSONArray(UserScriptValues.keys(activity, grant.scriptId, incognito)).toString()
     }
 
     @JavascriptInterface
-    fun notify(token: String, scriptName: String, title: String, text: String, origin: String) {
-        UserScriptGrants.forToken(token) ?: return
-        val displayTitle = title.ifBlank { scriptName }
+    fun valueSeq(token: String): Int {
+        val grant = UserScriptGrants.forToken(token) ?: return 0
+        return UserScriptValues.sequence(grant, incognito)
+    }
+
+    @JavascriptInterface
+    fun valueChanges(token: String, since: Int): String {
+        val grant = UserScriptGrants.forToken(token) ?: return "[]"
+        return UserScriptValues.changesSince(grant, incognito, since)
+    }
+
+    @JavascriptInterface
+    fun take(token: String, id: String): String? {
+        val grant = UserScriptGrants.forToken(token) ?: return null
+        return requests.take(grant, id)
+    }
+
+    @JavascriptInterface
+    fun abort(token: String, id: String) {
+        val grant = UserScriptGrants.forToken(token) ?: return
+        requests.abort(grant, id)
+    }
+
+    @JavascriptInterface
+    fun takeMenu(token: String, document: String): String? {
+        if (token != UserScriptGrants.runtimeToken) return null
+        return UserScriptCommands.take(webView, document)
+    }
+
+    @JavascriptInterface
+    fun notify(token: String, title: String, text: String, origin: String) {
+        val grant = UserScriptGrants.forToken(token) ?: return
+        val displayTitle = title.ifBlank { grant.name }
         activity.runOnUiThread {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 activity.isSystemPermissionGranted(Manifest.permission.POST_NOTIFICATIONS)
@@ -75,82 +109,96 @@ class UserScriptBridge(private val activity: MainActivity, private val webView: 
     }
 
     @JavascriptInterface
-    fun download(token: String, base64: String, filename: String, mimeType: String) {
+    fun download(token: String, detailsJson: String): String? {
+        UserScriptGrants.forToken(token) ?: return "not_permitted"
+        val details = runCatching { JSONObject(detailsJson) }.getOrNull() ?: return "not_supported"
+        val url = details.optString("url").toHttpUrlOrNull()?.toString() ?: return "not_supported"
+        val headers = details.optJSONObject("headers") ?: JSONObject()
+        activity.runOnUiThread {
+            val name = details.optString("name").ifBlank { DownloadFilenameResolver.resolve(url, null, null) }
+            val userAgent = header(headers, "User-Agent") ?: webView.settings.userAgentString
+            val referer = header(headers, "Referer") ?: details.optString("page")
+            val cookies = if (incognito) "" else WebProfiles.cookieFor(profileId, url)
+            activity.showDownloadDialog(url, name, userAgent, referer, cookies)
+        }
+        return null
+    }
+
+    @JavascriptInterface
+    fun downloadData(token: String, base64: String, filename: String, mimeType: String) {
         UserScriptGrants.forToken(token) ?: return
         activity.downloadBase64Blob(base64, filename, mimeType)
     }
 
     @JavascriptInterface
-    fun abort(token: String, id: String) {
-        UserScriptGrants.forToken(token) ?: return
-        calls.remove(id.replace("'", ""))?.cancel()
+    fun openTab(token: String, url: String, active: Boolean): String? {
+        UserScriptGrants.forToken(token) ?: return null
+        val target = url.toHttpUrlOrNull()?.toString() ?: return null
+        val handle = UUID.randomUUID().toString()
+        activity.runOnUiThread {
+            val opener = activity.tabManager.tabs.find { it.webView === webView } ?: return@runOnUiThread
+            val tabId = if (active) {
+                activity.openNewTab(opener.isIncognito, target, openerTabId = opener.id)
+                activity.tabManager.activeTab?.id
+            } else {
+                activity.openNewTabInBackground(target, opener.id).id
+            }
+            if (tabId != null) openedTabs[handle] = tabId
+        }
+        return handle
     }
 
     @JavascriptInterface
-    fun xhr(token: String, id: String, detailsJson: String, pageHost: String) {
-        val grant = UserScriptGrants.forToken(token) ?: return
-        val safeId = id.replace("'", "")
-        try {
-            val details = JSONObject(detailsJson)
-            val url = details.getString("url").toHttpUrlOrNull() ?: throw IOException("unsupported url")
-            if (!grant.allowsRequestTo(url.host, pageHost)) throw IOException("${url.host} is not listed in @connect")
-            val method = details.optString("method", "GET").ifBlank { "GET" }
-            val headers = details.optJSONObject("headers")
-            val contentType = headers?.optString("Content-Type")?.ifEmpty { null }
-                ?: headers?.optString("content-type")?.ifEmpty { null }
-            val requestBody = when {
-                details.has("data") && !details.isNull("data") ->
-                    details.optString("data", "").toRequestBody((contentType ?: "text/plain;charset=UTF-8").toMediaTypeOrNull())
-                method != "GET" && method != "HEAD" -> ByteArray(0).toRequestBody(null)
-                else -> null
-            }
-            val builder = Request.Builder().url(url).method(method, requestBody)
-            val cookie = WebProfiles.cookieFor(profileId, url.toString())
-            if (cookie.isNotBlank()) builder.header("Cookie", cookie)
-            headers?.keys()?.forEach { k -> builder.header(k, headers.optString(k)) }
-            if (headers?.has("User-Agent") != true) builder.header("User-Agent", WebSettings.getDefaultUserAgent(activity))
-            val call = ClintDownloadManager.httpClient.newCall(builder.build())
-            calls[safeId] = call
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    calls.remove(safeId)
-                    deliver(safeId, null, JSONObject().put("error", e.message ?: "network error"))
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    calls.remove(safeId)
-                    response.use { r ->
-                        val text = runCatching { r.body.string() }.getOrDefault("")
-                        val headerText = StringBuilder()
-                        for (i in 0 until r.headers.size) {
-                            headerText.append(r.headers.name(i)).append(": ").append(r.headers.value(i)).append("\r\n")
-                        }
-                        val result = JSONObject()
-                            .put("status", r.code)
-                            .put("statusText", r.message)
-                            .put("responseText", text)
-                            .put("responseHeaders", headerText.toString())
-                            .put("finalUrl", r.request.url.toString())
-                        deliver(safeId, result, null)
-                    }
-                }
-            })
-        } catch (e: Exception) {
-            deliver(safeId, null, JSONObject().put("error", e.message ?: "request error"))
-        }
+    fun closeTab(token: String, handle: String) {
+        UserScriptGrants.forToken(token) ?: return
+        activity.runOnUiThread { openedTabs.remove(handle)?.let(activity::onTabClosed) }
     }
 
-    private fun deliver(id: String, result: JSONObject?, error: JSONObject?) {
-        webView.post {
-            webView.evaluateJavascript("window.__usXhrCallback&&window.__usXhrCallback('$id',${result ?: "null"},${error ?: "null"})", null)
-        }
-    }
-
-    private fun announceValueChange(grant: UserScriptGrant, key: String, quotedValue: String) {
+    @JavascriptInterface
+    fun setClipboard(token: String, data: String, mimeType: String) {
+        UserScriptGrants.forToken(token) ?: return
         activity.runOnUiThread {
-            webView.evaluateJavascript(
-                "window.__usValueChanged&&window.__usValueChanged('${grant.storageKey}',${JSONObject.quote(key)},$quotedValue)", null
-            )
+            val clipboard = activity.getSystemService(ClipboardManager::class.java) ?: return@runOnUiThread
+            val clip = if (mimeType.startsWith("text/html", ignoreCase = true)) {
+                ClipData.newHtmlText("", HtmlCompat.fromHtml(data, HtmlCompat.FROM_HTML_MODE_LEGACY).toString(), data)
+            } else {
+                ClipData.newPlainText("", data)
+            }
+            clipboard.setPrimaryClip(clip)
         }
+    }
+
+    override fun onPostMessage(
+        view: WebView,
+        message: WebMessageCompat,
+        sourceOrigin: Uri,
+        isMainFrame: Boolean,
+        replyProxy: JavaScriptReplyProxy
+    ) {
+        val data = message.data?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        val token = data.optString("t")
+        val document = data.optString("doc")
+        if (data.optString("op") == "begin") {
+            if (isMainFrame && token == UserScriptGrants.runtimeToken) UserScriptCommands.begin(webView, document, replyProxy)
+            return
+        }
+        val grant = UserScriptGrants.forToken(token) ?: return
+        when (data.optString("op")) {
+            "menu" -> if (isMainFrame && grant.ownsCommand(data.optString("id"))) {
+                UserScriptCommands.register(webView, document, UserScriptCommand(data.optString("id"), data.optString("caption"), grant.name))
+            }
+            "unmenu" -> if (isMainFrame && grant.ownsCommand(data.optString("id"))) {
+                UserScriptCommands.unregister(webView, document, data.optString("id"))
+            }
+            "listen" -> UserScriptValues.listen(grant, incognito, replyProxy)
+            "xhr" -> requests.start(grant, data, sourceOrigin.host.orEmpty(), webView.settings.userAgentString) { replyProxy.postMessage(it) }
+        }
+    }
+
+    private fun header(headers: JSONObject, name: String): String? =
+        headers.keys().asSequence().firstOrNull { it.equals(name, ignoreCase = true) }?.let(headers::optString)?.ifBlank { null }
+
+    companion object {
+        const val PORT_NAME = "ClintUserScriptPort"
     }
 }

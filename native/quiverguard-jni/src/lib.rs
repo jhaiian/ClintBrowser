@@ -9,15 +9,17 @@
 //! `QuiverGuardEngine.kt`, which guards this with a `ReentrantReadWriteLock`).
 
 mod bundled_resources;
+mod list_preparser;
 
 use adblock::engine::{DeserializationError, Engine};
-use adblock::lists::{FilterFormat, FilterSet, ParseOptions};
+use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::PermissionMask;
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jlong, jstring, JNI_FALSE};
 use jni::JNIEnv;
 use serde::Serialize;
+use std::io::Write;
 use std::panic::{self, AssertUnwindSafe};
 
 // ---------------------------------------------------------------------------------------------
@@ -43,24 +45,22 @@ struct ErrorJson<'a> {
     error: &'a str,
 }
 
-fn is_hash_comment(line: &str) -> bool {
-    let mut chars = line.chars();
-    chars.next() == Some('#') && !matches!(chars.next(), Some('#' | '@' | '?' | '$' | '%'))
-}
-
-fn is_hosts_entry(line: &str) -> bool {
-    let mut parts = line.split_whitespace();
-    match (parts.next(), parts.next()) {
-        (Some(address), Some(host)) => {
-            matches!(address, "0.0.0.0" | "127.0.0.1" | "::" | "::1") && !host.starts_with('#')
-        }
-        _ => false,
-    }
-}
-
 fn error_json(message: &str) -> String {
     serde_json::to_string(&ErrorJson { error: message })
         .unwrap_or_else(|_| "{\"error\":\"unknown\"}".to_string())
+}
+
+fn scriptlet_script(injected_script: String) -> String {
+    if injected_script.is_empty() {
+        return injected_script;
+    }
+    format!("(function() {{\nconst scriptletGlobals = {{}};\n{injected_script}\n}})();\n")
+}
+
+fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 /// Runs `body`, converting any panic into `on_panic` instead of unwinding into the JVM.
@@ -104,30 +104,9 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
             return error_json("builder handle is null");
         }
         let rules_str = read_jstring(&mut env, &rules);
+        let prepared = list_preparser::prepare(&rules_str);
+        drop(rules_str);
 
-        let mut rule_lines = 0u32;
-        let mut comment_lines = 0u32;
-        let mut empty_lines = 0u32;
-        let mut hosts_lines = 0u32;
-        for line in rules_str.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                empty_lines += 1;
-            } else if trimmed.starts_with('!') || trimmed.starts_with('[') || is_hash_comment(trimmed) {
-                comment_lines += 1;
-            } else {
-                rule_lines += 1;
-                if is_hosts_entry(trimmed) {
-                    hosts_lines += 1;
-                }
-            }
-        }
-
-        let format = if hosts_lines > 0 && hosts_lines * 2 >= rule_lines {
-            FilterFormat::Hosts
-        } else {
-            FilterFormat::Standard
-        };
         let permissions = if trusted != JNI_FALSE {
             bundled_resources::TRUSTED_SCRIPTLET
         } else {
@@ -136,18 +115,17 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
 
         let filter_set: &mut FilterSet = unsafe { &mut *(builder_handle as *mut FilterSet) };
         let _ = filter_set.add_filter_list(
-            rules_str,
+            prepared.text,
             ParseOptions {
-                format,
                 permissions,
                 ..ParseOptions::default()
             },
         );
 
         serde_json::to_string(&AddListStats {
-            rule_lines,
-            comment_lines,
-            empty_lines,
+            rule_lines: prepared.rule_lines,
+            comment_lines: prepared.comment_lines,
+            empty_lines: prepared.empty_lines,
         })
         .unwrap_or_else(|_| "{}".to_string())
     });
@@ -176,9 +154,9 @@ struct FinalizeResult {
 }
 
 /// Consumes the builder handle (always - even on failure, it must not be reused afterwards),
-/// compiles it into an optimized `Engine`, registers the bundled uBO resources, serializes the
-/// engine, and writes it to `output_path`. Does NOT load it as the active engine - call
-/// `nativeLoadEngine` afterwards for that.
+/// compiles it into an optimized `Engine`, serializes the engine, and writes it to
+/// `output_path`. Does NOT load it as the active engine - call `nativeLoadEngine` afterwards
+/// for that.
 #[no_mangle]
 pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_nativeFinalizeEngine(
     mut env: JNIEnv,
@@ -205,11 +183,8 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
             let path = read_jstring(&mut env, &output_path);
             let filter_set = unsafe { *Box::from_raw(builder_handle as *mut FilterSet) };
 
-            let mut engine = Engine::new_with_filter_set(filter_set);
-            engine.use_resources(bundled_resources::bundled_resources());
-
-            let bytes = engine.serialize();
-            let (success, size_bytes, error) = match std::fs::write(&path, &bytes) {
+            let bytes = Engine::new_with_filter_set(filter_set).serialize();
+            let (success, size_bytes, error) = match write_synced(&path, &bytes) {
                 Ok(()) => (true, bytes.len() as u64, None),
                 Err(e) => (false, 0, Some(format!("failed to write engine file: {e}"))),
             };
@@ -377,7 +352,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
             hide_selectors: resources.hide_selectors.into_iter().collect(),
             procedural_actions: resources.procedural_actions.into_iter().collect(),
             generic_hide: resources.generichide,
-            injected_script: resources.injected_script,
+            injected_script: scriptlet_script(resources.injected_script),
             exceptions: resources.exceptions.into_iter().collect(),
         })
         .unwrap_or_else(|_| "{}".to_string())
@@ -398,7 +373,7 @@ pub extern "system" fn Java_com_jhaiian_clint_quiver_engine_QuiverGuardNative_na
         }
         let url = read_jstring(&mut env, &url);
         let engine: &Engine = unsafe { &*(handle as *const Engine) };
-        engine.url_cosmetic_resources(&url).injected_script
+        scriptlet_script(engine.url_cosmetic_resources(&url).injected_script)
     });
     make_jstring(&mut env, &script)
 }

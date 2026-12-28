@@ -39,6 +39,7 @@ internal fun UserScriptsActivity.startUserScriptUpdateCheck(
     uiState.updatingIds = scripts.map { it.id }.toSet()
     val updatedResults = mutableListOf<UserScriptUpdateItemResult.Updated>()
     val failedResults = mutableListOf<UserScriptUpdateItemResult.Failed>()
+    val modifiedResults = mutableListOf<UserScriptUpdateItemResult.LocallyModified>()
     activeUpdateJob = launchUpdateRun(
         scope = activityScope,
         state = uiState,
@@ -56,43 +57,49 @@ internal fun UserScriptsActivity.startUserScriptUpdateCheck(
                     updatedResults.add(result)
                 }
                 is UserScriptUpdateItemResult.Failed -> failedResults.add(result)
-                is UserScriptUpdateItemResult.UpToDate -> {}
+                is UserScriptUpdateItemResult.LocallyModified -> modifiedResults.add(result)
+                is UserScriptUpdateItemResult.UpToDate -> result.checked?.let { store.markChecked(result.script.id, it) }
             }
         },
-        onComplete = { onUserScriptUpdateCheckComplete(updatedResults, failedResults) },
+        onComplete = { onUserScriptUpdateCheckComplete(updatedResults, failedResults, modifiedResults) },
         onFinish = { uiState.updatingIds = emptySet() }
     )
 }
 
 private fun UserScriptsActivity.onUserScriptUpdateCheckComplete(
     updatedResults: List<UserScriptUpdateItemResult.Updated>,
-    failedResults: List<UserScriptUpdateItemResult.Failed>
+    failedResults: List<UserScriptUpdateItemResult.Failed>,
+    modifiedResults: List<UserScriptUpdateItemResult.LocallyModified>
 ) {
     reload()
 
-    when {
-        updatedResults.isEmpty() && failedResults.isEmpty() -> {
-            Toast.makeText(this, getString(R.string.user_scripts_update_all_up_to_date), Toast.LENGTH_SHORT).show()
+    if (failedResults.isEmpty() && modifiedResults.isEmpty()) {
+        val message = if (updatedResults.isEmpty()) {
+            getString(R.string.user_scripts_update_all_up_to_date)
+        } else {
+            getString(R.string.user_scripts_update_success, updatedResults.size)
         }
-        updatedResults.isNotEmpty() && failedResults.isEmpty() -> {
-            Toast.makeText(this, getString(R.string.user_scripts_update_success, updatedResults.size), Toast.LENGTH_SHORT).show()
-        }
-        updatedResults.isNotEmpty() && failedResults.isNotEmpty() -> {
-            val failedNames = failedResults.joinToString(separator = "\n") { "• ${UserScriptMetadataParser.parse(it.script.code, "Untitled Script").name}" }
-            uiState.updateResult = UpdateResultUi(
-                title = getString(R.string.filter_list_update_result_title),
-                message = getString(R.string.user_scripts_update_partial_result, updatedResults.size, failedResults.size, failedNames)
-            )
-        }
-        else -> {
-            val failedNames = failedResults.joinToString(separator = "\n") { "• ${UserScriptMetadataParser.parse(it.script.code, "Untitled Script").name}" }
-            uiState.updateResult = UpdateResultUi(
-                title = getString(R.string.filter_list_update_result_title),
-                message = getString(R.string.user_scripts_update_all_failed, failedResults.size, failedNames)
-            )
-        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        return
     }
+
+    val failedNames = scriptNameList(failedResults.map { it.script })
+    val summary = when {
+        failedResults.isEmpty() -> updatedResults.takeIf { it.isNotEmpty() }?.let { getString(R.string.user_scripts_update_success, it.size) }
+        updatedResults.isEmpty() -> getString(R.string.user_scripts_update_all_failed, failedResults.size, failedNames)
+        else -> getString(R.string.user_scripts_update_partial_result, updatedResults.size, failedResults.size, failedNames)
+    }
+    val modifiedNote = modifiedResults.takeIf { it.isNotEmpty() }?.let {
+        resources.getQuantityString(R.plurals.user_scripts_update_skipped_modified, it.size, it.size, scriptNameList(it.map { result -> result.script }))
+    }
+    uiState.updateResult = UpdateResultUi(
+        title = getString(R.string.filter_list_update_result_title),
+        message = listOfNotNull(summary, modifiedNote).joinToString("\n\n")
+    )
 }
+
+private fun scriptNameList(scripts: List<UserScript>): String =
+    scripts.joinToString(separator = "\n") { "• ${UserScriptMetadataParser.parse(it.code, "Untitled Script").name}" }
 
 internal fun UserScriptsActivity.getActiveUserScripts(): List<UserScript> =
     uiState.scripts.filter { it.enabled }

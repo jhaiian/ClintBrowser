@@ -43,6 +43,7 @@ import com.jhaiian.clint.privacy.TrackingParams
 import com.jhaiian.clint.profiles.WebProfiles
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
+import com.jhaiian.clint.devtools.DevToolsPrefs
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
@@ -477,6 +478,10 @@ class ClintWebViewClient(
         if (request.url.host == null) return super.shouldInterceptRequest(view, request)
 
         if (request.url.host == CLINT_HOME_HOST) return serveClintHome(view.context.applicationContext, request.url)
+
+        if (prefs[DevToolsPrefs.ENABLED]) {
+            (view as? ClintWebView)?.devToolsRequests?.record(request.url.toString(), request.method, request.requestHeaders)
+        }
 
         if (request.isForMainFrame && request.url.scheme.equals("http", ignoreCase = true)) {
             val original = request.url.toString()

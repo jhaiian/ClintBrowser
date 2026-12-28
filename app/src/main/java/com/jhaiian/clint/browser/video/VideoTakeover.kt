@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.delegates.lockPageOrientation
+import com.jhaiian.clint.browser.delegates.unlockPageOrientation
 import com.jhaiian.clint.browser.delegates.onVideoCandidates
 import com.jhaiian.clint.browser.delegates.onVideoDetached
 import com.jhaiian.clint.browser.delegates.onVideoState
@@ -209,5 +211,15 @@ internal class VideoTakeoverBridge(private val activity: MainActivity, private v
     @JavascriptInterface
     fun detached(frame: String?) {
         activity.runOnUiThread { activity.onVideoDetached(webView) }
+    }
+
+    @JavascriptInterface
+    fun lockOrientation(type: String?) {
+        activity.runOnUiThread { activity.lockPageOrientation(webView, type) }
+    }
+
+    @JavascriptInterface
+    fun unlockOrientation() {
+        activity.runOnUiThread { activity.unlockPageOrientation(webView) }
     }
 }

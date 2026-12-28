@@ -1,4 +1,6 @@
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
@@ -13,10 +15,69 @@ if (localPropertiesFile.exists()) {
     }
 }
 
+fun findExecutable(name: String, extraDirs: List<File> = emptyList()): String? =
+    ((System.getenv("PATH") ?: "").split(File.pathSeparator).filter { it.isNotEmpty() }.map(::File) + extraDirs)
+        .flatMap { dir -> listOf(File(dir, name), File(dir, "$name.exe")) }
+        .firstOrNull { it.isFile && it.canExecute() }
+        ?.absolutePath
+
+val cargoHome = System.getenv("CARGO_HOME")?.let(::File) ?: File(System.getProperty("user.home"), ".cargo")
+val ccacheExecutable: String? = findExecutable("ccache")
+val cargoExecutable: String = findExecutable("cargo", listOf(File(cargoHome, "bin"))) ?: "cargo"
+val quiverGuardCrate: Directory = rootProject.layout.projectDirectory.dir("native/quiverguard-jni")
+
 val allAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 val onlyAbi: String? = providers.gradleProperty("onlyAbi").orNull?.takeIf { it in allAbis }
 val buildAbis = onlyAbi?.let { listOf(it) } ?: allAbis
 val skipMinify = providers.gradleProperty("skipMinify").isPresent
+
+@CacheableTask
+abstract class CargoNdkBuild : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val abis: ListProperty<String>
+
+    @get:Input
+    abstract val platform: Property<Int>
+
+    @get:Input
+    abstract val ndkVersion: Property<String>
+
+    @get:Internal
+    abstract val crateDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val ndkDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val cargo: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun build() {
+        val output = outputDirectory.get().asFile
+        output.deleteRecursively()
+        output.mkdirs()
+        val cargoFile = File(cargo.get())
+        execOperations.exec {
+            workingDir = crateDirectory.get().asFile
+            executable = cargoFile.path
+            environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.absolutePath)
+            cargoFile.parentFile?.let { environment("PATH", it.path + File.pathSeparator + (System.getenv("PATH") ?: "")) }
+            args("ndk", "--platform", platform.get().toString(), "-o", output.absolutePath)
+            abis.get().forEach { args("-t", it) }
+            args("build", "--release")
+        }
+    }
+}
 
 android {
     namespace = "com.jhaiian.clint"
@@ -26,12 +87,36 @@ android {
         }
     }
 
+    ndkVersion = "27.2.12479018"
+
     defaultConfig {
         applicationId = "com.jhaiian.clint"
         minSdk = 26
         targetSdk = 37
         versionCode = 51
         versionName = "v1.3.0"
+
+        externalNativeBuild {
+            cmake {
+                arguments.addAll(
+                    listOf(
+                        "-DANDROID_STL=c++_static",
+                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+                    )
+                )
+                if (ccacheExecutable != null) {
+                    arguments.add("-DCMAKE_CXX_COMPILER_LAUNCHER=$ccacheExecutable")
+                }
+                abiFilters(*buildAbis.toTypedArray())
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = rootProject.file("native/websiteblocker-cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     val hasSigningConfig = localProperties.getProperty("signingConfig.storePassword") != null
@@ -80,14 +165,9 @@ android {
         }
     }
 
-    val hasNativeLibs = fileTree("src/main/jniLibs") { include("**/*.so") }.files.isNotEmpty() ||
-            file("src/main/cpp/CMakeLists.txt").exists() ||
-            file("CMakeLists.txt").exists() ||
-            file("src/main/jni/Android.mk").exists()
-
     splits {
         abi {
-            isEnable = hasNativeLibs
+            isEnable = true
             reset()
             include(*buildAbis.toTypedArray())
             isUniversalApk = onlyAbi == null
@@ -117,6 +197,21 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        val cargoTask = tasks.register<CargoNdkBuild>("cargoNdkBuild${variant.name.replaceFirstChar { it.uppercase() }}") {
+            sources.from(quiverGuardCrate.asFileTree.matching { include("src/**", "Cargo.toml", "Cargo.lock") })
+            abis.set(buildAbis)
+            platform.set(variant.minSdk.apiLevel)
+            ndkVersion.set(android.ndkVersion)
+            crateDirectory.set(quiverGuardCrate)
+            ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+            cargo.set(cargoExecutable)
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoTask, CargoNdkBuild::outputDirectory)
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
@@ -136,7 +231,9 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("io.github.amrdeveloper:codeview:1.3.9")
+    implementation(platform("io.github.rosemoe:editor-bom:0.24.7"))
+    implementation("io.github.rosemoe:editor")
+    implementation("io.github.rosemoe:language-textmate")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("io.noties.markwon:core:4.6.2")
     implementation("io.noties.markwon:image:4.6.2")

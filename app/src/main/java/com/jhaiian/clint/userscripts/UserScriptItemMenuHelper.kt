@@ -68,10 +68,10 @@ internal fun UserScriptsActivity.confirmRemoveUserScriptItem(script: UserScript)
         return
     }
     uiState.confirmDialog = ConfirmDialogConfig(
-        title = getString(R.string.user_scripts_delete_confirm_title),
-        message = getString(R.string.user_scripts_delete_confirm_message, 1),
+        title = getString(R.string.user_scripts_delete_named_title, scriptDisplayName(script)),
+        message = getString(R.string.user_scripts_delete_one_confirm_message),
         negativeLabel = getString(R.string.action_cancel),
-        positiveLabel = getString(R.string.history_delete_selected),
+        positiveLabel = getString(R.string.action_delete),
         onPositive = {
             store.remove(setOf(script.id))
             reload()

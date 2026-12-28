@@ -9,7 +9,8 @@ data class UserScript(
     val sourceUrl: String? = null,
     val etag: String? = null,
     val lastModified: String? = null,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val remoteHash: String? = null
 ) {
     val isLocal: Boolean
         get() = sourceUrl.isNullOrBlank()

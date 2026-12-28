@@ -17,6 +17,7 @@ import com.jhaiian.clint.browser.delegates.navRefreshOrStop
 import com.jhaiian.clint.browser.delegates.navToggleBookmark
 import com.jhaiian.clint.browser.delegates.openCookiesControl
 import com.jhaiian.clint.browser.delegates.openCreateFavorite
+import com.jhaiian.clint.browser.delegates.openDevTools
 import com.jhaiian.clint.browser.delegates.openGrabber
 import com.jhaiian.clint.browser.delegates.openNewTab
 import com.jhaiian.clint.browser.delegates.openSiteInfo
@@ -35,6 +36,7 @@ import com.jhaiian.clint.browser.home.isClintHomeUrl
 import com.jhaiian.clint.browser.sheets.ContentPreviewRequest
 import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import com.jhaiian.clint.browser.webview.loadJsAsset
+import com.jhaiian.clint.devtools.DevToolsPrefs
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.downloads.DownloadStatus
 import com.jhaiian.clint.downloads.DownloadsActivity
@@ -56,8 +58,10 @@ import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
 import com.jhaiian.clint.ui.theme.AppearancePrefs
 import com.jhaiian.clint.ui.theme.ThemeMode
+import com.jhaiian.clint.userscripts.UserScriptCommands
 import com.jhaiian.clint.userscripts.UserScriptState
 import com.jhaiian.clint.userscripts.UserScriptsActivity
+import com.jhaiian.clint.userscripts.openUserScriptCommands
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.util.ignoreErrors
 import com.jhaiian.clint.util.set
@@ -99,6 +103,8 @@ internal data class BrowserMenuSnapshot(
     val canUseCookiesControl: Boolean,
     val canTranslatePage: Boolean,
     val isPageTranslated: Boolean,
+    val isDevToolsEnabled: Boolean,
+    val hasUserScriptCommands: Boolean,
     val layout: BrowserMenuLayout,
     val isIncognito: Boolean = false
 )
@@ -124,6 +130,7 @@ internal class BrowserMenuActions(
     val onGrabber: () -> Unit = {},
     val onUserScripts: () -> Unit = {},
     val onOpenUserScriptsSettings: () -> Unit = {},
+    val onUserScriptCommands: () -> Unit = {},
     val onQuiverGuard: () -> Unit = {},
     val onOpenQuiverGuardSettings: () -> Unit = {},
     val onDisableQuiverGuardForSite: () -> Unit = {},
@@ -145,6 +152,7 @@ internal class BrowserMenuActions(
     val onWebsiteBlocker: () -> Unit = {},
     val onOpenWebsiteBlockerSettings: () -> Unit = {},
     val onCookiesControl: () -> Unit = {},
+    val onDevTools: () -> Unit = {},
     val onTranslate: () -> Unit = {},
     val onOpenTranslationSettings: () -> Unit = {},
     val onSiteInfo: () -> Unit = {},
@@ -194,6 +202,8 @@ internal fun MainActivity.buildMenuSnapshot(previous: BrowserMenuSnapshot?): Bro
         canUseCookiesControl = tab?.isIncognito == false && isHttp,
         canTranslatePage = isHttp,
         isPageTranslated = wv?.translator?.state?.value?.isRequested == true,
+        isDevToolsEnabled = prefs[DevToolsPrefs.ENABLED],
+        hasUserScriptCommands = UserScriptState.isEnabled(this) && UserScriptCommands.of(wv).isNotEmpty(),
         layout = BrowserMenuCustomizationStore.readLayout(prefs)
     )
 }
@@ -246,6 +256,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onGrabber = { dismiss(); openGrabber() },
     onUserScripts = { dismiss(); UserScriptState.setEnabled(this, !UserScriptState.isEnabled(this)) },
     onOpenUserScriptsSettings = { dismiss(); startActivity(Intent(this, UserScriptsActivity::class.java)) },
+    onUserScriptCommands = { dismiss(); openUserScriptCommands() },
     onQuiverGuard = { dismiss(); toggleQuiverGuard() },
     onOpenQuiverGuardSettings = { dismiss(); startActivity(Intent(this, QuiverGuardActivity::class.java)) },
     onDisableQuiverGuardForSite = { dismiss(); toggleQuiverGuardForCurrentSite() },
@@ -267,6 +278,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onWebsiteBlocker = { dismiss(); toggleWebsiteBlocker() },
     onOpenWebsiteBlockerSettings = { dismiss(); startActivity(Intent(this, WebsiteBlockerActivity::class.java)) },
     onCookiesControl = { dismiss(); openCookiesControl() },
+    onDevTools = { dismiss(); openDevTools() },
     onTranslate = { dismiss(); openTranslatePage() },
     onOpenTranslationSettings = { dismiss(); openTranslationSettings() },
     onSiteInfo = { dismiss(); openSiteInfo() },

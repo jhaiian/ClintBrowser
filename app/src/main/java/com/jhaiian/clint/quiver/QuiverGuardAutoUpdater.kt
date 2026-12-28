@@ -102,6 +102,20 @@ internal object QuiverGuardAutoUpdater {
         }
     }
 
+    suspend fun rebuild(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val database = FilterListDatabase(appContext)
+        return try {
+            recompile(appContext, database)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        } finally {
+            database.close()
+        }
+    }
+
     private suspend fun recompile(context: Context, database: FilterListDatabase): Boolean {
         val allLists = database.getAllFilterLists()
         val enabledLists = allLists.filter { it.isEnabled && it.isDownloaded }

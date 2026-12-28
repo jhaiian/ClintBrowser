@@ -31,6 +31,13 @@ object UserScriptMetadataParser {
     private val HEADER_REGEX = Regex("//\\s*==UserScript==([\\s\\S]*?)//\\s*==/UserScript==")
     private val TAG_REGEX = Regex("^//\\s*@(\\S+)\\s*(.*)$")
 
+    fun header(code: String): String = HEADER_REGEX.find(code)?.value.orEmpty()
+
+    fun isHeaderOnly(code: String): Boolean {
+        val header = HEADER_REGEX.find(code) ?: return false
+        return code.substring(0, header.range.first).isBlank() && code.substring(header.range.last + 1).isBlank()
+    }
+
     fun parse(code: String, fallbackName: String): UserScriptMetadata {
         val headerMatch = HEADER_REGEX.find(code)
         val values = mutableMapOf<String, MutableList<String>>()

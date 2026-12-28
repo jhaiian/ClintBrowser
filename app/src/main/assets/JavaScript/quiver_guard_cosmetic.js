@@ -1,5 +1,6 @@
 var __qgRanKey = __qgKey + 'r';
 var __qgActiveKey = __qgKey + 'a';
+var __qgScriptletKey = __qgKey + 's';
 
 function defineHidden(name, value) {
     try {
@@ -15,20 +16,24 @@ try { delete window.__qgBridge; } catch (e) {}
 if (!bridge) return;
 
 var topUrl = location.href;
+var frameUrl = location.href;
 try {
     var ancestors = location.ancestorOrigins;
-    if (ancestors && ancestors.length) topUrl = ancestors[ancestors.length - 1];
+    if (ancestors && ancestors.length) {
+        topUrl = ancestors[ancestors.length - 1];
+        if (!/^https?:/i.test(frameUrl)) frameUrl = ancestors[0];
+    }
 } catch (e) {}
 
 var raw = '';
-try { raw = bridge.cosmetic(location.href, topUrl); } catch (e) {}
+try { raw = bridge.cosmetic(frameUrl, topUrl); } catch (e) {}
 if (!raw) return;
 defineHidden(__qgActiveKey, true);
 
 var data = null;
 try { data = JSON.parse(raw); } catch (e) {}
 
-if (data && data.injectedScript) {
+if (data && data.injectedScript && window[__qgScriptletKey] !== true) {
     var scriptletRunner = null;
     try {
         scriptletRunner = new Function(data.injectedScript);
@@ -38,6 +43,7 @@ if (data && data.injectedScript) {
         }
     }
     if (scriptletRunner) {
+        defineHidden(__qgScriptletKey, true);
         try { scriptletRunner(); } catch (e) {}
     }
 }

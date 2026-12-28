@@ -9,6 +9,8 @@ import android.database.Cursor
 class UserScriptDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE $TABLE (" +
@@ -20,8 +22,10 @@ class UserScriptDatabase(context: Context) :
                 "sourceUrl TEXT," +
                 "etag TEXT," +
                 "lastModified TEXT," +
-                "updatedAt INTEGER NOT NULL DEFAULT 0)"
+                "updatedAt INTEGER NOT NULL DEFAULT 0," +
+                "remoteHash TEXT)"
         )
+        db.execSQL(CREATE_VALUES_TABLE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -33,38 +37,53 @@ class UserScriptDatabase(context: Context) :
             } catch (_: Exception) {
                 db.execSQL("DROP TABLE IF EXISTS $TABLE")
                 onCreate(db)
+                return
             }
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN remoteHash TEXT")
+            db.execSQL(CREATE_VALUES_TABLE)
+            migrateLegacyValues(db)
         }
     }
 
+    private fun migrateLegacyValues(db: SQLiteDatabase) {
+        val legacy = appContext.getSharedPreferences(LEGACY_VALUES_PREFS, Context.MODE_PRIVATE)
+        for ((name, value) in legacy.all) {
+            if (value !is String || !name.startsWith("us_") || '|' !in name) continue
+            val scriptId = name.removePrefix("us_").substringBefore('|').toLongOrNull() ?: continue
+            db.insertWithOnConflict(VALUES_TABLE, null, valueRow(scriptId, name.substringAfter('|'), value), SQLiteDatabase.CONFLICT_REPLACE)
+        }
+        legacy.edit().clear().apply()
+    }
+
     private fun fromCursor(cursor: Cursor): UserScript {
-        val sourceUrlIndex = cursor.getColumnIndexOrThrow("sourceUrl")
-        val etagIndex = cursor.getColumnIndex("etag")
-        val lastModifiedIndex = cursor.getColumnIndex("lastModified")
-        val updatedAtIndex = cursor.getColumnIndex("updatedAt")
         val id = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
         return UserScript(
             id = id,
-            code = readText(id, "code"),
-            requiresCache = readText(id, "requiresCache"),
+            code = readText("code", TABLE, "id = ?", arrayOf(id.toString())).orEmpty(),
+            requiresCache = readText("requiresCache", TABLE, "id = ?", arrayOf(id.toString())).orEmpty(),
             enabled = cursor.getInt(cursor.getColumnIndexOrThrow("enabled")) != 0,
             createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("createdAt")),
-            sourceUrl = if (cursor.isNull(sourceUrlIndex)) null else cursor.getString(sourceUrlIndex),
-            etag = if (etagIndex < 0 || cursor.isNull(etagIndex)) null else cursor.getString(etagIndex),
-            lastModified = if (lastModifiedIndex < 0 || cursor.isNull(lastModifiedIndex)) null else cursor.getString(lastModifiedIndex),
-            updatedAt = if (updatedAtIndex < 0 || cursor.isNull(updatedAtIndex)) 0L else cursor.getLong(updatedAtIndex)
+            sourceUrl = cursor.stringOrNull("sourceUrl"),
+            etag = cursor.stringOrNull("etag"),
+            lastModified = cursor.stringOrNull("lastModified"),
+            updatedAt = cursor.getColumnIndex("updatedAt").takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong) ?: 0L,
+            remoteHash = cursor.stringOrNull("remoteHash")
         )
     }
 
-    private fun readText(id: Long, column: String): String {
-        val idArg = arrayOf(id.toString())
-        val length = readableDatabase.rawQuery("SELECT length($column) FROM $TABLE WHERE id = ?", idArg).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
+    private fun Cursor.stringOrNull(column: String): String? =
+        getColumnIndex(column).takeIf { it >= 0 && !isNull(it) }?.let(::getString)
+
+    private fun readText(column: String, table: String, where: String, args: Array<String>): String? {
+        val length = readableDatabase.rawQuery("SELECT length($column) FROM $table WHERE $where", args).use {
+            if (it.moveToFirst()) it.getInt(0) else return null
         }
         val builder = StringBuilder(length)
         var start = 1
         while (start <= length) {
-            readableDatabase.rawQuery("SELECT substr($column, $start, $CHUNK_CHARS) FROM $TABLE WHERE id = ?", idArg).use {
+            readableDatabase.rawQuery("SELECT substr($column, $start, $CHUNK_CHARS) FROM $table WHERE $where", args).use {
                 if (it.moveToFirst()) builder.append(it.getString(0))
             }
             start += CHUNK_CHARS
@@ -87,7 +106,7 @@ class UserScriptDatabase(context: Context) :
         return null
     }
 
-    fun insert(code: String, requiresCache: String, enabled: Boolean, sourceUrl: String? = null): Long {
+    fun insert(code: String, requiresCache: String, enabled: Boolean, sourceUrl: String?, remoteHash: String?): Long {
         val values = ContentValues().apply {
             put("code", code)
             put("requiresCache", requiresCache)
@@ -95,24 +114,49 @@ class UserScriptDatabase(context: Context) :
             put("createdAt", System.currentTimeMillis())
             put("sourceUrl", sourceUrl)
             put("updatedAt", 0L)
+            put("remoteHash", remoteHash)
         }
         return writableDatabase.insert(TABLE, null, values)
     }
 
-    fun update(id: Long, code: String, requiresCache: String) {
+    fun update(id: Long, code: String, requiresCache: String, remoteHash: String?) {
         val values = ContentValues().apply {
             put("code", code)
             put("requiresCache", requiresCache)
+            put("remoteHash", remoteHash)
         }
         writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
     }
 
-    fun applyUpdateResult(id: Long, code: String, requiresCache: String, etag: String?, lastModified: String?, updatedAt: Long) {
+    fun applyUpdateResult(id: Long, code: String, requiresCache: String, etag: String?, lastModified: String?, remoteHash: String, updatedAt: Long) {
         val values = ContentValues().apply {
             put("code", code)
             put("requiresCache", requiresCache)
             put("etag", etag)
             put("lastModified", lastModified)
+            put("remoteHash", remoteHash)
+            put("updatedAt", updatedAt)
+        }
+        writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun markChecked(id: Long, remoteHash: String, etag: String?, lastModified: String?) {
+        val values = ContentValues().apply {
+            put("remoteHash", remoteHash)
+            put("etag", etag)
+            put("lastModified", lastModified)
+        }
+        writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun replace(id: Long, code: String, requiresCache: String, sourceUrl: String?, remoteHash: String?, updatedAt: Long) {
+        val values = ContentValues().apply {
+            put("code", code)
+            put("requiresCache", requiresCache)
+            put("sourceUrl", sourceUrl)
+            putNull("etag")
+            putNull("lastModified")
+            put("remoteHash", remoteHash)
             put("updatedAt", updatedAt)
         }
         writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
@@ -126,14 +170,55 @@ class UserScriptDatabase(context: Context) :
     fun removeAll(ids: Set<Long>) {
         if (ids.isEmpty()) return
         val placeholders = ids.joinToString(",") { "?" }
-        writableDatabase.delete(TABLE, "id IN ($placeholders)", ids.map { it.toString() }.toTypedArray())
+        val args = ids.map { it.toString() }.toTypedArray()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE, "id IN ($placeholders)", args)
+            db.delete(VALUES_TABLE, "scriptId IN ($placeholders)", args)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getValue(scriptId: Long, key: String): String? =
+        readText("value", VALUES_TABLE, "scriptId = ? AND key = ?", arrayOf(scriptId.toString(), key))
+
+    fun valueKeys(scriptId: Long): List<String> {
+        val keys = mutableListOf<String>()
+        readableDatabase.rawQuery("SELECT key FROM $VALUES_TABLE WHERE scriptId = ? ORDER BY rowid", arrayOf(scriptId.toString())).use { cursor ->
+            while (cursor.moveToNext()) keys.add(cursor.getString(0))
+        }
+        return keys
+    }
+
+    fun putValue(scriptId: Long, key: String, value: String) {
+        writableDatabase.insertWithOnConflict(VALUES_TABLE, null, valueRow(scriptId, key, value), SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteValue(scriptId: Long, key: String) {
+        writableDatabase.delete(VALUES_TABLE, "scriptId = ? AND key = ?", arrayOf(scriptId.toString(), key))
+    }
+
+    private fun valueRow(scriptId: Long, key: String, value: String) = ContentValues().apply {
+        put("scriptId", scriptId)
+        put("key", key)
+        put("value", value)
     }
 
     companion object {
         const val DB_NAME = "user_scripts.db"
-        private const val DB_VERSION = 3
+        const val LEGACY_VALUES_PREFS = "user_script_gm_values"
+        private const val DB_VERSION = 4
         private const val TABLE = "user_scripts"
+        private const val VALUES_TABLE = "gm_values"
         private const val CHUNK_CHARS = 200_000
-        private const val META_COLUMNS = "id, enabled, createdAt, sourceUrl, etag, lastModified, updatedAt"
+        private const val META_COLUMNS = "id, enabled, createdAt, sourceUrl, etag, lastModified, updatedAt, remoteHash"
+        private const val CREATE_VALUES_TABLE = "CREATE TABLE IF NOT EXISTS $VALUES_TABLE (" +
+            "scriptId INTEGER NOT NULL," +
+            "key TEXT NOT NULL," +
+            "value TEXT NOT NULL," +
+            "PRIMARY KEY (scriptId, key))"
     }
 }

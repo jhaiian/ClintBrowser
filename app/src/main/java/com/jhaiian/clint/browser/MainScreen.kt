@@ -96,6 +96,8 @@ import com.jhaiian.clint.browser.sheets.ContentPreviewSheet
 import com.jhaiian.clint.browser.sheets.ImageLongPressSheet
 import com.jhaiian.clint.browser.sheets.LinkLongPressSheet
 import com.jhaiian.clint.browser.siteinfo.SiteInfoSheet
+import com.jhaiian.clint.devtools.DevToolsPickBanner
+import com.jhaiian.clint.devtools.DevToolsSheet
 import com.jhaiian.clint.browser.suggestions.readSuggestionDisplay
 import com.jhaiian.clint.browser.toolbar.PROGRESS_SQUIGGLE
 import com.jhaiian.clint.browser.toolbar.SquigglyProgress
@@ -119,7 +121,11 @@ import com.jhaiian.clint.tabs.TabStrip
 import com.jhaiian.clint.translation.TranslateBar
 import com.jhaiian.clint.ui.WebPermissionDialog
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
-import com.jhaiian.clint.userscripts.UserScriptInstallPromptDialog
+import com.jhaiian.clint.userscripts.UserScriptCommandsSheet
+import com.jhaiian.clint.userscripts.UserScriptReviewHost
+import com.jhaiian.clint.userscripts.runUserScriptCommand
+import com.jhaiian.clint.userscripts.dismissUserScriptReview
+import com.jhaiian.clint.userscripts.onUserScriptInstalled
 
 @Composable
 internal fun MainScreen(activity: MainActivity, state: MainUiState) {
@@ -413,6 +419,10 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                 onDismiss = { state.siteInfoRequest = null }
             )
         }
+        state.devToolsRequest?.let { req ->
+            DevToolsSheet(req) { state.devToolsRequest = null }
+        }
+        state.devToolsPick?.let { pick -> DevToolsPickBanner(pick) }
         state.cookiesControlRequest?.let { req ->
             CookiesControlDialog(req) { state.cookiesControlRequest = null }
         }
@@ -465,8 +475,19 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             OpenInAppDialog(req) { state.openInAppRequest = null }
         }
         ParentalGateHost(state.parentalGate) { state.parentalGate = null }
-        state.userScriptInstallPromptRequest?.let { req ->
-            UserScriptInstallPromptDialog(req) { state.userScriptInstallPromptRequest = null }
+        state.userScriptReviewSource?.let { source ->
+            UserScriptReviewHost(
+                source = source,
+                onInstalled = { name, updated -> activity.onUserScriptInstalled(name, updated) },
+                onDismiss = { activity.dismissUserScriptReview() }
+            )
+        }
+        state.userScriptCommands?.let { commands ->
+            UserScriptCommandsSheet(
+                commands = commands,
+                onRun = { command -> activity.runUserScriptCommand(command) },
+                onDismiss = { state.userScriptCommands = null }
+            )
         }
         if (state.bookmarkFolderDialogOpen) {
             MoveToFolderDialog(

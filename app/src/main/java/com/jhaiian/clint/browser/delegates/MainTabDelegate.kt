@@ -354,6 +354,7 @@ private fun MainActivity.bindTab(tab: BrowserTab) {
     addAutoplayScript(tab)
     addSaveDataScript(tab)
     addDoNotTrackScript(tab)
+    addDevToolsScript(tab)
     addDataSaverMediaScript(tab)
     addUserScripts(tab)
     addBackgroundPlaybackScript(tab)

@@ -52,8 +52,8 @@ private const val ADBLOCK_RUST_URL = "https://github.com/brave/adblock-rust"
 private const val ADBLOCK_RUST_LICENSE_URL = "https://www.mozilla.org/en-US/MPL/2.0/"
 private const val BOUNCYCASTLE_URL = "https://www.bouncycastle.org"
 private const val BOUNCYCASTLE_LICENSE_URL = "https://www.bouncycastle.org/licence.html"
-private const val CODEVIEW_URL = "https://github.com/AmrDeveloper/CodeView"
-private const val CODEVIEW_LICENSE_URL = "https://opensource.org/licenses/MIT"
+private const val SORA_EDITOR_URL = "https://github.com/Rosemoe/sora-editor"
+private const val SORA_EDITOR_LICENSE_URL = "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
 private const val MEDIA3_URL = "https://developer.android.com/guide/topics/media/media3"
 private const val COLORPICKER_URL = "https://github.com/skydoves/colorpicker-compose"
 
@@ -353,9 +353,9 @@ fun AboutScreen(
             )
             AboutThinDivider(colors.surfaceVariant)
             AboutLibraryEntry(
-                stringResource(R.string.about_library_codeview_label), stringResource(R.string.about_library_codeview_license),
-                stringResource(R.string.about_library_codeview_usage), colors,
-                { onLinkClick(CODEVIEW_URL) }, { onLinkClick(CODEVIEW_LICENSE_URL) }
+                stringResource(R.string.about_library_sora_editor_label), stringResource(R.string.about_library_sora_editor_license),
+                stringResource(R.string.about_library_sora_editor_usage), colors,
+                { onLinkClick(SORA_EDITOR_URL) }, { onLinkClick(SORA_EDITOR_LICENSE_URL) }
             )
             AboutThinDivider(colors.surfaceVariant)
             AboutLibraryEntry(

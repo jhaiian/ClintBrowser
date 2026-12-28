@@ -3,7 +3,7 @@ package com.jhaiian.clint.userscripts
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
-internal class UserScriptGrant(scriptId: Long, private val connects: List<String>) {
+internal class UserScriptGrant(val scriptId: Long, val name: String, private val connects: List<String>) {
     val storageKey = UserScriptStore.storageKey(scriptId)
 
     fun allowsRequestTo(host: String, pageHost: String): Boolean {
@@ -11,6 +11,8 @@ internal class UserScriptGrant(scriptId: Long, private val connects: List<String
         return connects.isEmpty() || target == pageHost.lowercase() ||
             connects.any { it == "*" || target == it || target.endsWith(".$it") }
     }
+
+    fun ownsCommand(id: String): Boolean = id.startsWith("$storageKey:")
 }
 
 internal object UserScriptGrants {
@@ -18,18 +20,24 @@ internal object UserScriptGrants {
     private val tokens = ConcurrentHashMap<Long, String>()
     private val grants = ConcurrentHashMap<String, UserScriptGrant>()
 
-    fun issue(scriptId: Long, connects: List<String>): String {
+    val runtimeToken: String = newToken()
+
+    fun issue(scriptId: Long, name: String, connects: List<String>): String {
         val token = tokens.computeIfAbsent(scriptId) { newToken() }
-        grants[token] = UserScriptGrant(scriptId, connects.map(::connectHost).filter { it.isNotEmpty() })
+        grants[token] = UserScriptGrant(scriptId, name, connects.map(::connectHost).filter { it.isNotEmpty() })
         return token
     }
 
     fun forToken(token: String): UserScriptGrant? = grants[token]
 
-    private fun connectHost(entry: String): String =
+    fun revoke(scriptIds: Collection<Long>) {
+        scriptIds.forEach { id -> tokens.remove(id)?.let(grants::remove) }
+    }
+
+    fun connectHost(entry: String): String =
         entry.trim().lowercase().substringAfter("://").substringBefore('/').substringBefore(':')
 
-    private fun newToken(): String {
+    fun newToken(): String {
         val bytes = ByteArray(32)
         random.nextBytes(bytes)
         return bytes.joinToString("") { "%02x".format(it) }

@@ -41,6 +41,7 @@ import com.jhaiian.clint.customtheme.resolveThemeChrome
 import com.jhaiian.clint.parental.ParentalControls
 import com.jhaiian.clint.privacy.BrowsingDataCleaner
 import com.jhaiian.clint.privacy.IncognitoNotification
+import com.jhaiian.clint.userscripts.UserScriptValues
 import com.jhaiian.clint.tabs.TabThumbnailCache
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.theme.ThemeMode
@@ -432,7 +433,9 @@ internal fun MainActivity.updateTabCount() {
     val count = tabManager.previews().size
     uiState.tabCountText = if (count > 99) ":D" else count.toString()
     BrowsingDataCleaner.openTabCount = count
-    IncognitoNotification.sync(this, tabManager.tabs.any { it.isIncognito })
+    val hasIncognitoTabs = tabManager.tabs.any { it.isIncognito }
+    IncognitoNotification.sync(this, hasIncognitoTabs)
+    if (!hasIncognitoTabs) UserScriptValues.clearIncognito()
     refreshTabGroupBar()
     refreshTabStrip()
 }

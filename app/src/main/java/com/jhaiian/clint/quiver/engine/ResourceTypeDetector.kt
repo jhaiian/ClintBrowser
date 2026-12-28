@@ -20,17 +20,19 @@ object ResourceTypeDetector {
         val accept = headers.headerValue("Accept").lowercase()
         val method = request.method?.uppercase() ?: "GET"
 
+        if (isPing(headers)) return "ping"
+
         when (destination) {
             "script", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet" -> return "script"
             "style" -> return "stylesheet"
             "image" -> return "image"
             "font" -> return "font"
             "audio", "video", "track" -> return "media"
-            "iframe", "frame", "document" -> return "sub_frame"
+            "iframe", "frame", "fencedframe", "document" -> return "sub_frame"
             "object", "embed" -> return "object"
             "report" -> return "csp_report"
-            "manifest" -> return "other"
-            "empty" -> return "xhr"
+            "manifest", "xslt" -> return "other"
+            "empty", "json" -> return "xhr"
         }
 
         if (mode == "navigate" || mode == "nested-navigate") return "sub_frame"
@@ -67,6 +69,10 @@ object ResourceTypeDetector {
 
         return "script"
     }
+
+    private fun isPing(headers: Map<String, String>): Boolean =
+        headers.hasHeader("Ping-From") || headers.hasHeader("Ping-To") ||
+            headers.headerValue("Content-Type").startsWith("text/ping", ignoreCase = true)
 
     private fun Map<String, String>.headerValue(name: String): String {
         get(name)?.let { return it }

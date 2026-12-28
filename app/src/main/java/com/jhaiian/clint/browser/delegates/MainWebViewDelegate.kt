@@ -24,10 +24,16 @@ import com.jhaiian.clint.mediacapture.MediaCaptureDetector
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.mediacapture.MediaScanBridge
 import com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration
+import com.jhaiian.clint.devtools.DevToolsBridge
 import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.userscripts.UserScriptBridge
+import com.jhaiian.clint.userscripts.UserScriptBundle
 import com.jhaiian.clint.userscripts.UserScriptEngine
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jhaiian.clint.util.get
 import android.net.Uri
 import android.webkit.WebResourceRequest
@@ -88,8 +94,13 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     webView.addJavascriptInterface(BottomNavBridge(), "BottomNavBridge")
     webView.addJavascriptInterface(NotificationBridge(webView), "ClintNotificationBridge")
     webView.addJavascriptInterface(ClipboardBridge(webView), "ClintClipboardBridge")
-    webView.addJavascriptInterface(UserScriptBridge(this, webView), "ClintUserScriptBridge")
+    val userScriptBridge = UserScriptBridge(this, webView, isIncognito)
+    webView.addJavascriptInterface(userScriptBridge, "ClintUserScriptBridge")
+    if (UserScriptEngine.isSupported()) {
+        WebViewCompat.addWebMessageListener(webView, UserScriptBridge.PORT_NAME, setOf("*"), userScriptBridge)
+    }
     webView.addJavascriptInterface(BlobDownloadBridge(), "BlobDownloadBridge")
+    webView.addJavascriptInterface(DevToolsBridge(applicationContext, webView.devTools, webView.devToolsRequests), "ClintDevTools")
     webView.addJavascriptInterface(SelectPickerBridge(webView), "SelectPickerBridge")
     webView.addJavascriptInterface(DateTimePickerBridge(this, webView), "DateTimePickerBridge")
     webView.addJavascriptInterface(ColorPickerBridge(this, webView), "ColorPickerBridge")
@@ -98,7 +109,10 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     webView.addJavascriptInterface(webView.translator.bridge, "ClintTranslateBridge")
     installBackgroundPlaybackBridge(webView)
     webView.destroyListener = {
-        tabManager.tabs.firstOrNull { it.webView === webView }?.let { videoTakeoverScriptHandlers.remove(it.id) }
+        tabManager.tabs.firstOrNull { it.webView === webView }?.let {
+            videoTakeoverScriptHandlers.remove(it.id)
+            devToolsScriptHandlers.remove(it.id)
+        }
         onBackgroundPlaybackWebViewDestroyed(webView)
     }
     webView.keepVisibleInBackground = { keepsMediaAlive(webView) }
@@ -141,6 +155,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         PageScriptGuard.add(webView, loadJsAsset("date_time_picker.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("color_picker.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("fullscreen_popup_guard.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset("video_dimensions.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset(MediaScanBridge.ASSET), setOf("*"))
     }
     return webView
@@ -457,20 +472,23 @@ internal fun MainActivity.toggleDesktopMode() {
     reloadActiveTabWithHeaders()
 }
 
-internal fun MainActivity.addUserScripts(tab: BrowserTab) {
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+internal fun MainActivity.addUserScripts(tab: BrowserTab, bundle: UserScriptBundle? = UserScriptEngine.bundle(this)) {
+    if (!UserScriptEngine.isSupported()) return
     removeUserScripts(tab)
-    val script = UserScriptEngine.buildCombinedScript(this) ?: return
-    userScriptHandlers[tab.id] = WebViewCompat.addDocumentStartJavaScript(tab.webView, script, setOf("*"))
+    if (bundle == null) return
+    userScriptHandlers[tab.id] = bundle.scripts.map { WebViewCompat.addDocumentStartJavaScript(tab.webView, it, setOf("*")) }
 }
 
 internal fun MainActivity.removeUserScripts(tab: BrowserTab) {
-    userScriptHandlers.remove(tab.id)?.remove()
+    userScriptHandlers.remove(tab.id)?.forEach { it.remove() }
 }
 
-internal fun MainActivity.applyUserScripts() {
-    tabManager.tabs.forEach { addUserScripts(it) }
-    tabManager.activeTab?.webView?.reload()
+internal fun MainActivity.applyUserScripts(reloadActive: Boolean = true) {
+    lifecycleScope.launch {
+        val bundle = withContext(Dispatchers.IO) { UserScriptEngine.bundle(applicationContext) }
+        tabManager.tabs.forEach { addUserScripts(it, bundle) }
+        if (reloadActive) tabManager.activeTab?.webView?.reload()
+    }
 }
 
 internal fun MainActivity.getHomepageUrl(incognito: Boolean = tabManager.activeTab?.isIncognito == true): String {

@@ -81,6 +81,7 @@ import com.jhaiian.clint.browser.webview.ClintAutofill
 import com.jhaiian.clint.browser.webview.WebAppearance
 import com.jhaiian.clint.privacy.BrowsingDataCleaner
 import com.jhaiian.clint.privacy.IncognitoNotification
+import com.jhaiian.clint.devtools.DevToolsPrefs
 import com.jhaiian.clint.privacy.PrivacyPrefs
 import com.jhaiian.clint.profiles.ActiveProfile
 import com.jhaiian.clint.profiles.ProfileWiper
@@ -98,7 +99,11 @@ import com.jhaiian.clint.tabs.TabGroupPrefs
 import com.jhaiian.clint.tabs.TabStripPrefs
 import com.jhaiian.clint.translation.PREF_TRANSLATION_SHOW_BUTTON
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
+import com.jhaiian.clint.userscripts.UserScriptEngine
 import com.jhaiian.clint.userscripts.UserScriptState
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.jhaiian.clint.util.PREF_STRIP_URL_SCHEME
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.util.set
@@ -153,10 +158,11 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     internal val autoplayScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val saveDataScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val doNotTrackScriptHandlers = mutableMapOf<String, ScriptHandler>()
+    internal val devToolsScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val dataSaverMediaScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val dataSaverVideoScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val dataSaverScriptBlockHandlers = mutableMapOf<String, ScriptHandler>()
-    internal val userScriptHandlers = mutableMapOf<String, ScriptHandler>()
+    internal val userScriptHandlers = mutableMapOf<String, List<ScriptHandler>>()
     internal val backgroundPlaybackScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal val videoTakeoverScriptHandlers = mutableMapOf<String, ScriptHandler>()
     internal var appliedVideoTakeoverKey: String? = null
@@ -267,6 +273,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
             "custom_user_agent" -> applyUserAgent()
             "quiver_guard_enabled" -> onQuiverGuardEnabled(prefs.getBoolean("quiver_guard_enabled", false))
             MediaCapturePrefs.ENABLED.key -> updateMediaCaptureEnabledState()
+            DevToolsPrefs.ENABLED.key -> applyDevToolsSettings()
             "show_home_button", "home_button_right" -> updateHomeButtonState()
             PREF_STRIP_URL_SCHEME -> updateStripUrlSchemeState()
             TabGroupPrefs.PREF_SHOW_GROUP_BAR, TabStripPrefs.PREF_SHOW_TAB_STRIP -> updateTabCount()
@@ -323,6 +330,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         ShortcutPinner.migrateLaunchIntents(this)
         ShortcutSurfaces.refresh(this)
         lastUserScriptsDataVersion = UserScriptState.getDataVersion(this)
+        lifecycleScope.launch(Dispatchers.IO) { UserScriptEngine.bundle(applicationContext) }
         applySystemUiVisibility()
 
         setContent {
