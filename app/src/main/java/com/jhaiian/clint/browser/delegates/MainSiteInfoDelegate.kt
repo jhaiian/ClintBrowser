@@ -42,6 +42,7 @@ internal fun MainActivity.openSiteInfo(): Boolean {
 
     lifecycleScope.launch {
         val permissions = withContext(Dispatchers.IO) { loadSiteInfoPermissions(host) }
+        val popupsAllowed = if (tab.isIncognito) null else withContext(Dispatchers.IO) { SitePermissionManager.isPopupsAllowed(this@openSiteInfo, url) }
         uiState.siteInfoRequest = SiteInfoRequest(
             url = url,
             isIncognito = tab.isIncognito,
@@ -50,7 +51,8 @@ internal fun MainActivity.openSiteInfo(): Boolean {
             isCertificateException = isCertificateException,
             certificate = certificate,
             permissions = permissions,
-            canManageCookies = canManageCookies
+            canManageCookies = canManageCookies,
+            popupsAllowed = popupsAllowed
         )
     }
     return true
@@ -77,6 +79,22 @@ internal fun MainActivity.resetSiteInfoPermissions(host: String) {
         }
         uiState.siteInfoRequest?.takeIf { it.host == host }?.let { uiState.siteInfoRequest = it.copy(permissions = emptyList()) }
         showClintSnackbar(getString(R.string.site_info_permissions_reset, host.removePrefix("www.")))
+    }
+}
+
+internal fun MainActivity.setSiteInfoPopupsAllowed(host: String, allowed: Boolean) {
+    lifecycleScope.launch {
+        withContext(Dispatchers.IO) {
+            if (allowed) {
+                SitePermissionManager.setState(this@setSiteInfoPopupsAllowed, host, SitePermissionDatabase.TYPE_POPUPS, SitePermissionDatabase.STATE_ALLOW)
+            } else {
+                SitePermissionManager.deleteEntry(this@setSiteInfoPopupsAllowed, host, SitePermissionDatabase.TYPE_POPUPS)
+            }
+        }
+        tabManager.tabs
+            .filter { !it.isIncognito && it.profileId == tabManager.activeProfileId }
+            .forEach { it.webView.settings.javaScriptCanOpenWindowsAutomatically = SitePermissionManager.isPopupsAllowed(this@setSiteInfoPopupsAllowed, it.webView.url) }
+        uiState.siteInfoRequest?.takeIf { it.host == host }?.let { uiState.siteInfoRequest = it.copy(popupsAllowed = allowed) }
     }
 }
 

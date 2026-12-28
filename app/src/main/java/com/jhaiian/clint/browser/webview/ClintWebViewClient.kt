@@ -177,6 +177,7 @@ class ClintWebViewClient(
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         super.doUpdateVisitedHistory(view, url, isReload)
+        view.settings.javaScriptCanOpenWindowsAutomatically = !isIncognito() && SitePermissionManager.isPopupsAllowed(view.context, url)
         val changed = cachedPageUrl?.substringBefore('#') != url.substringBefore('#')
         cachedPageUrl = url
         quiverGuardPageUrl = url

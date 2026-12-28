@@ -105,6 +105,8 @@ class ClintWebChromeClient(
         return true
     }
 
+    private var pendingPopup: Message? = null
+
     override fun onCreateWindow(
         view: WebView,
         isDialog: Boolean,
@@ -113,6 +115,7 @@ class ClintWebChromeClient(
     ): Boolean {
         val hijackedFullscreenExit = SystemClock.elapsedRealtime() - fullscreenExitedAtMs < FULLSCREEN_EXIT_POPUP_GUARD_MS
         if (resultMsg == null || isFullscreenActive() || hijackedFullscreenExit) return false
+        deliverPendingPopup()
         val helperWebView = WebView(view.context)
         helperWebView.settings.javaScriptEnabled = false
         val mainHandler = Handler(Looper.getMainLooper())
@@ -154,8 +157,15 @@ class ClintWebChromeClient(
         }
         mainHandler.postDelayed(release, HELPER_RELEASE_TIMEOUT_MS)
         transport.webView = helperWebView
-        resultMsg.sendToTarget()
+        pendingPopup = resultMsg
+        mainHandler.post { deliverPendingPopup() }
         return true
+    }
+
+    private fun deliverPendingPopup() {
+        val result = pendingPopup ?: return
+        pendingPopup = null
+        result.target.dispatchMessage(result)
     }
 
     companion object {
