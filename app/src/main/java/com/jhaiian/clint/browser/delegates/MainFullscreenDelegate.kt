@@ -48,6 +48,15 @@ private fun MainActivity.applyFullscreenOrientation(view: View, retry: Boolean) 
     }
 }
 
+internal fun MainActivity.applyVideoOrientation(width: Int, height: Int) {
+    if (width <= 0 || height <= 0 || uiState.video.inPip || requestedOrientation != shortcutOrientation()) return
+    requestedOrientation = if (height > width) {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+}
+
 internal fun MainActivity.lockPageOrientation(webView: WebView, type: String?) {
     if (fullscreenView == null || tabManager.activeTab?.webView !== webView) return
     requestedOrientation = when (type) {
