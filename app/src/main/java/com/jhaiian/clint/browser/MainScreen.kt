@@ -77,7 +77,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import com.jhaiian.clint.blocker.blockedpage.WebsiteBlockedOverlay
-import com.jhaiian.clint.bookmarks.MoveToFolderDialog
+import com.jhaiian.clint.bookmarks.SaveToFolderDialog
 import com.jhaiian.clint.browser.dialogs.ColorPickerDialog
 import com.jhaiian.clint.browser.dialogs.CookiesControlDialog
 import com.jhaiian.clint.browser.dialogs.CookiesControlExportDialog
@@ -491,12 +491,11 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
         if (state.bookmarkFolderDialogOpen) {
-            MoveToFolderDialog(
+            SaveToFolderDialog(
                 tree = state.bookmarkFolderTree,
                 onDismiss = { activity.dismissBookmarkFolderDialog() },
                 onSelect = { folderId -> activity.confirmPendingBookmark(folderId) },
-                onCreateFolder = { activity.createPendingBookmarkFolder(it) },
-                title = stringResource(R.string.bookmarks_save_to_title)
+                onCreateFolder = { activity.createPendingBookmarkFolder(it) }
             )
         }
         state.websiteBlockedRequest?.let { req ->
