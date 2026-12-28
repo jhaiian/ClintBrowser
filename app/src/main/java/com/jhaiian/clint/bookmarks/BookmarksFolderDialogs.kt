@@ -2,6 +2,7 @@ package com.jhaiian.clint.bookmarks
 import com.jhaiian.clint.ui.ClintDialogButton
 import com.jhaiian.clint.ui.ClintDialogFooter
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Storage
 
@@ -19,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,7 +40,9 @@ import androidx.compose.ui.text.input.KeyboardType
 @Composable
 fun CreateBookmarkFolderDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    busy: Boolean = false,
+    failed: Boolean = false
 ) {
     var name by remember { mutableStateOf("") }
 
@@ -47,11 +52,19 @@ fun CreateBookmarkFolderDialog(
         footer = {
             ClintDialogFooter {
                 ClintDialogButton(stringResource(R.string.action_cancel), onClick = onDismiss)
-                ClintDialogButton(stringResource(R.string.bookmarks_folder_create), enabled = name.isNotBlank()) { if (name.isNotBlank()) onConfirm(name.trim()) }
+                ClintDialogButton(stringResource(R.string.bookmarks_folder_create), enabled = !busy && name.isNotBlank()) { if (name.isNotBlank()) onConfirm(name.trim()) }
             }
         }
     ) {
+        if (failed) {
+            Text(
+                stringResource(R.string.bookmarks_create_folder_failed),
+                color = LocalClintColors.current.colorError,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         ClintOutlinedTextField(
+            enabled = !busy,
             value = name,
             onValueChange = { name = it },
             label = { Text(stringResource(R.string.bookmarks_folder_name_hint)) },
@@ -128,11 +141,60 @@ fun RenameBookmarkFolderDialog(
 }
 
 @Composable
+fun SaveToFolderDialog(
+    tree: List<FolderTreeEntry>,
+    onDismiss: () -> Unit,
+    onSelect: (Long?) -> Unit,
+    onCreateFolder: suspend (String) -> Long?
+) {
+    var creating by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var createdId by remember { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    if (creating) {
+        CreateBookmarkFolderDialog(
+            busy = busy,
+            failed = failed,
+            onDismiss = { if (!busy) creating = false },
+            onConfirm = { name ->
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        val id = onCreateFolder(name)
+                        if (id != null) {
+                            createdId = id
+                            creating = false
+                        }
+                        failed = id == null
+                        busy = false
+                    }
+                }
+            }
+        )
+    } else {
+        MoveToFolderDialog(
+            tree = tree,
+            onDismiss = onDismiss,
+            onSelect = onSelect,
+            title = stringResource(R.string.bookmarks_save_to_title),
+            highlightedId = createdId,
+            onNewFolder = {
+                failed = false
+                creating = true
+            }
+        )
+    }
+}
+
+@Composable
 fun MoveToFolderDialog(
     tree: List<FolderTreeEntry>,
     onDismiss: () -> Unit,
     onSelect: (Long?) -> Unit,
-    title: String = stringResource(R.string.bookmarks_move_to_title)
+    title: String = stringResource(R.string.bookmarks_move_to_title),
+    highlightedId: Long? = null,
+    onNewFolder: (() -> Unit)? = null
 ) {
     ClintDialog(
         title = title,
@@ -140,9 +202,21 @@ fun MoveToFolderDialog(
         footer = { ClintDialogCancelFooter(onDismiss) }
     ) {
         Column(Modifier.fillMaxWidth()) {
+            if (onNewFolder != null) {
+                MoveToFolderRow(
+                    name = stringResource(R.string.bookmarks_new_folder_desc),
+                    depth = 0,
+                    icon = Icons.Filled.CreateNewFolder,
+                    onClick = onNewFolder
+                )
+            }
             MoveToFolderRow(name = stringResource(R.string.bookmarks_title), depth = 0) { onSelect(null) }
             tree.forEach { entry ->
-                MoveToFolderRow(name = entry.folder.name, depth = entry.depth + 1) { onSelect(entry.folder.id) }
+                MoveToFolderRow(
+                    name = entry.folder.name,
+                    depth = entry.depth + 1,
+                    highlighted = entry.folder.id == highlightedId
+                ) { onSelect(entry.folder.id) }
             }
         }
     }
@@ -192,7 +266,13 @@ private fun BookmarksFormatRow(icon: ImageVector, name: String, description: Str
 }
 
 @Composable
-private fun MoveToFolderRow(name: String, depth: Int, onClick: () -> Unit) {
+private fun MoveToFolderRow(
+    name: String,
+    depth: Int,
+    icon: ImageVector = Icons.Filled.Folder,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
     val colors = LocalClintColors.current
     Row(
         Modifier
@@ -200,9 +280,9 @@ private fun MoveToFolderRow(name: String, depth: Int, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(start = (16 + depth * 20).dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
-        Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = if (highlighted) colors.primary else colors.iconTint, modifier = Modifier.size(20.dp))
         Text(
-            name, color = colors.onSurface, fontSize = 14.sp,
+            name, color = if (highlighted) colors.primary else colors.onSurface, fontSize = 14.sp,
             modifier = Modifier.padding(start = 12.dp)
         )
     }

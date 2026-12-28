@@ -52,43 +52,165 @@
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
+  function encode(node, nodes, found) {
+    if (node.nodeType === 3) {
+      var value = node.nodeValue;
+      if (hasText(value)) found.textNodes.push(node);
+      found.chars += value.length;
+      return escapeHtml(value);
+    }
+    if (node.nodeType !== 1) return "";
+    var tag = node.tagName.toLowerCase();
+    var id = nodes.length;
+    nodes.push(node);
+    if (!/^[a-z][a-z0-9-]*$/.test(tag)) tag = "span";
+    if (!isInline(node) || isSkipped(node)) {
+      var placeholder = isInline(node) ? "span" : "div";
+      return "<" + placeholder + " data-ct=\"" + id + "\" data-cs=\"1\"></" + placeholder + ">";
+    }
+    if (VOID_TAGS[node.tagName.toUpperCase()]) return "<" + tag + " data-ct=\"" + id + "\">";
+    var inner = "";
+    for (var child = node.firstChild; child; child = child.nextSibling) inner += encode(child, nodes, found);
+    return "<" + tag + " data-ct=\"" + id + "\">" + inner + "</" + tag + ">";
+  }
+
   function serialize(block) {
     var nodes = [];
-    var chars = 0;
-    var meaningful = false;
-    function walk(parent) {
-      var out = "";
-      for (var child = parent.firstChild; child; child = child.nextSibling) {
-        if (child.nodeType === 3) {
-          var value = child.nodeValue;
-          if (hasText(value)) meaningful = true;
-          chars += value.length;
-          out += escapeHtml(value);
-        } else if (child.nodeType === 1) {
-          var tag = child.tagName.toLowerCase();
-          var id = nodes.length;
-          nodes.push(child);
-          if (!/^[a-z][a-z0-9-]*$/.test(tag)) tag = "span";
-          if (isInline(child) && !isSkipped(child)) {
-            if (VOID_TAGS[child.tagName.toUpperCase()]) {
-              out += "<" + tag + " data-ct=\"" + id + "\">";
-            } else {
-              out += "<" + tag + " data-ct=\"" + id + "\">" + walk(child) + "</" + tag + ">";
-            }
-          } else {
-            var placeholder = isInline(child) ? "span" : "div";
-            out += "<" + placeholder + " data-ct=\"" + id + "\" data-cs=\"1\"></" + placeholder + ">";
-          }
-        }
-      }
-      return out;
-    }
-    var html = walk(block);
-    if (!meaningful || chars > MAX_UNIT_CHARS) return null;
+    var found = { textNodes: [], chars: 0 };
+    var html = "";
+    for (var child = block.firstChild; child; child = child.nextSibling) html += encode(child, nodes, found);
+    if (!found.textNodes.length) return null;
+    if (found.chars > MAX_UNIT_CHARS) return { long: true };
     return { html: html, nodes: nodes };
   }
 
-  function rebuild(live, translated, nodes, used) {
+  function chunkEnd(value, start) {
+    var end = start + MAX_BATCH_CHARS;
+    if (end >= value.length) return value.length;
+    for (var i = end; i > start + MAX_BATCH_CHARS / 2; i--) {
+      if (/\s|[。！？]/.test(value[i - 1])) return i;
+    }
+    return /[\uD800-\uDBFF]/.test(value[end - 1]) ? end - 1 : end;
+  }
+
+  function addPart(group, text, html) {
+    var item = { kind: "part", group: group, text: text, html: html, result: null };
+    group.pending++;
+    queue.push(item);
+    return item;
+  }
+
+  function splitText(group, value) {
+    var pieces = [];
+    var start = 0;
+    while (start < value.length) {
+      var end = chunkEnd(value, start);
+      var chunk = value.slice(start, end);
+      start = end;
+      var text = chunk.trim();
+      if (!hasText(text)) {
+        pieces.push(chunk);
+        continue;
+      }
+      var offset = chunk.indexOf(text);
+      pieces.push(chunk.slice(0, offset), addPart(group, text, false), chunk.slice(offset + text.length));
+    }
+    return pieces;
+  }
+
+  function joinPieces(pieces) {
+    return pieces.map(function (piece) { return typeof piece === "string" ? piece : piece.result; }).join("");
+  }
+
+  function enqueueLongBlock(block) {
+    var group = { block: block, version: versionOf(block), original: Array.prototype.slice.call(block.childNodes), segments: [], edits: [], pending: 0 };
+    var run = [];
+    var nodes = [];
+    var found = { textNodes: [], chars: 0 };
+    var html = "";
+
+    function flush() {
+      if (found.textNodes.length) {
+        var part = addPart(group, html.trim(), true);
+        group.segments.push({ part: part, nodes: nodes, lead: html.match(/^\s*/)[0], trail: html.match(/\s*$/)[0] });
+      } else {
+        run.forEach(function (node) { group.segments.push({ node: node }); });
+      }
+      run = [];
+      nodes = [];
+      found = { textNodes: [], chars: 0 };
+      html = "";
+    }
+
+    function splitOversized(node) {
+      if (node.nodeType === 3) {
+        group.segments.push({ pieces: splitText(group, node.nodeValue) });
+        return;
+      }
+      var inside = { textNodes: [], chars: 0 };
+      encode(node, [], inside);
+      inside.textNodes.forEach(function (textNode) {
+        group.edits.push({ node: textNode, original: textNode.data, pieces: splitText(group, textNode.data) });
+      });
+      group.segments.push({ node: node });
+    }
+
+    group.original.forEach(function (child) {
+      var probe = { textNodes: [], chars: 0 };
+      var size = encode(child, [], probe).length;
+      if (html.length + size > MAX_BATCH_CHARS) flush();
+      if (size > MAX_BATCH_CHARS) {
+        splitOversized(child);
+        return;
+      }
+      run.push(child);
+      html += encode(child, nodes, found);
+    });
+    flush();
+    if (visibility) visibility.observe(block);
+  }
+
+  function applyPart(item, result) {
+    var group = item.group;
+    var block = group.block;
+    item.result = result;
+    if (--group.pending) return;
+    if (visibility) visibility.unobserve(block);
+    if (!block.isConnected || group.version !== versionOf(block)) return;
+    if (block.childNodes.length !== group.original.length || group.original.some(function (node, index) {
+      return block.childNodes[index] !== node;
+    })) return;
+    if (group.edits.some(function (edit) {
+      return edit.node.data !== edit.original || blockOf(edit.node) !== block || isSkipped(edit.node.parentElement);
+    })) return;
+    if (!snapshots.has(block)) snapshots.set(block, group.original);
+    group.edits.forEach(function (edit) {
+      var parent = edit.node.parentNode;
+      if (!snapshots.has(parent)) snapshots.set(parent, Array.prototype.slice.call(parent.childNodes));
+      parent.replaceChild(document.createTextNode(joinPieces(edit.pieces)), edit.node);
+    });
+    var children = [];
+    group.segments.forEach(function (segment) {
+      if (segment.node) {
+        children.push(segment.node);
+      } else if (segment.pieces) {
+        children.push(document.createTextNode(joinPieces(segment.pieces)));
+      } else {
+        var template = document.createElement("template");
+        template.innerHTML = segment.part.result.trim();
+        var used = new Set();
+        children.push(document.createTextNode(segment.lead));
+        children.push.apply(children, translatedChildren(template.content, segment.nodes, used));
+        segment.nodes.forEach(function (node) {
+          if (!used.has(node) && node.parentNode === block) children.push(node);
+        });
+        children.push(document.createTextNode(segment.trail));
+      }
+    });
+    replaceContents(block, children);
+  }
+
+  function translatedChildren(translated, nodes, used) {
     var children = [];
     for (var child = translated.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 3) {
@@ -107,13 +229,22 @@
         children.push(original);
       }
     }
-    if (!snapshots.has(live)) snapshots.set(live, Array.prototype.slice.call(live.childNodes));
+    return children;
+  }
+
+  function replaceContents(live, children) {
     if (live.replaceChildren) {
       live.replaceChildren.apply(live, children);
     } else {
       while (live.firstChild) live.removeChild(live.firstChild);
       children.forEach(function (node) { live.appendChild(node); });
     }
+  }
+
+  function rebuild(live, translated, nodes, used) {
+    var children = translatedChildren(translated, nodes, used);
+    if (!snapshots.has(live)) snapshots.set(live, Array.prototype.slice.call(live.childNodes));
+    replaceContents(live, children);
   }
 
   function applyBlock(unit, result) {
@@ -193,7 +324,8 @@
     var priority = [];
     var rest = [];
     queue.forEach(function (item) {
-      if (item.kind !== "block" || visible.has(item.block)) priority.push(item);
+      var block = item.kind === "part" ? item.group.block : item.block;
+      if (!block || visible.has(block)) priority.push(item);
       else rest.push(item);
     });
     queue = priority.concat(rest);
@@ -206,14 +338,21 @@
         if (visibility) visibility.unobserve(item.block);
         if (!item.block.isConnected || translatedBlocks.has(item.block)) continue;
         var serialized = serialize(item.block);
-        if (!serialized) {
+        if (!serialized || serialized.long) {
           translatedBlocks.add(item.block);
+          if (serialized) enqueueLongBlock(item.block);
           continue;
         }
         item.nodes = serialized.nodes;
         item.text = serialized.html;
         item.version = versionOf(item.block);
         item.html = true;
+      } else if (item.kind === "part") {
+        if (!item.group.block.isConnected || item.group.version !== versionOf(item.group.block)) continue;
+        if (batch.length && chars + item.text.length > MAX_BATCH_CHARS) {
+          queue.unshift(item);
+          break;
+        }
       } else if (item.kind === "attr") {
         if (!item.element.isConnected || item.element.getAttribute(item.name) !== item.value) continue;
         item.text = item.value;
@@ -379,6 +518,8 @@
           try {
             if (item.kind === "block") {
               applyBlock(item, result);
+            } else if (item.kind === "part") {
+              applyPart(item, result);
             } else if (item.kind === "attr") {
               if (item.element.getAttribute(item.name) !== item.value) return;
               attributeSnapshots.push({ element: item.element, name: item.name, original: item.value, translated: result });
