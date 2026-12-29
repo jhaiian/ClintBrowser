@@ -105,7 +105,7 @@ class SetupActivity : ClintActivity(), OverlayHostActivity {
         }
 
         setContent {
-            ClintComposeTheme(theme = uiState.theme) {
+            ClintComposeTheme(theme = uiState.theme, glass = false) {
                 SetupScreen(activity = this, state = uiState)
                 ConfirmDialogHost(uiState.confirmDialogConfig) { uiState.confirmDialogConfig = null }
                 overlayContent?.invoke()
