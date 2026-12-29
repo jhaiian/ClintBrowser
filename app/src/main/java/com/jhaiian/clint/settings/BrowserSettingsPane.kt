@@ -52,7 +52,7 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
             initialCustomDateTimePickers = prefs.getBoolean("custom_date_time_pickers_enabled", true),
             initialCustomColorPicker = prefs.getBoolean("custom_color_picker_enabled", true),
             initialRememberBrowsingMode = prefs.getBoolean(PREF_REMEMBER_BROWSING_MODE, false),
-            initialOpenTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, false)
+            initialOpenTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, true)
         )
     }
     var confirmDialog by remember { mutableStateOf<ConfirmDialogConfig?>(null) }
@@ -72,7 +72,7 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         uiState.customDateTimePickers = prefs.getBoolean("custom_date_time_pickers_enabled", true)
         uiState.customColorPicker = prefs.getBoolean("custom_color_picker_enabled", true)
         uiState.rememberBrowsingMode = prefs.getBoolean(PREF_REMEMBER_BROWSING_MODE, false)
-        uiState.openTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, false)
+        uiState.openTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, true)
     }
 
     fun onDeleteInactiveTabsConfirmed(selected: String) {
