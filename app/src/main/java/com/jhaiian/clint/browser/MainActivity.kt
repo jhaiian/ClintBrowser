@@ -9,6 +9,7 @@ import com.jhaiian.clint.browser.suggestions.*
 import com.jhaiian.clint.browser.webview.*
 import com.jhaiian.clint.browser.desktop.DesktopMode
 import com.jhaiian.clint.browser.desktop.SitePermissionDesktopChoices
+import com.jhaiian.clint.browser.glass.PageCopy
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -148,6 +149,8 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     override var overlayContent by mutableStateOf<(@Composable () -> Unit)?>(null)
 
     override val snackbarHostState = SnackbarHostState()
+
+    internal val glassPage = PageCopy(this)
 
     internal lateinit var webContainer: FrameLayout
     internal lateinit var swipeRefreshView: ClintSwipeRefreshLayout
