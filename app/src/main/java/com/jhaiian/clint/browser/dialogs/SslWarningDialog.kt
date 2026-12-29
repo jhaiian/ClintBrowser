@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.ClintDialog
+import com.jhaiian.clint.ui.glass.insideGlass
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 class SslWarningRequest(
@@ -88,7 +89,7 @@ internal fun SslWarningDialog(request: SslWarningRequest, onDismiss: () -> Unit)
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-            Surface(color = colors.cardBackground, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = insideGlass(colors.cardBackground), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(reasonRes),
                     color = colors.onSurface,

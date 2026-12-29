@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,8 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
+import com.jhaiian.clint.ui.ClintBottomSheet
 import com.jhaiian.clint.ui.ClintDialogButton
-import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.ClintTitlelessDialog
 import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -207,13 +205,10 @@ fun UserScriptReviewHost(
         }
     } else {
         val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.85f
-        ModalBottomSheet(
-            onDismissRequest = dismiss,
-            sheetState = rememberClintSheetState(confirmValueChange = { it != SheetValue.Hidden || !installing }),
-            containerColor = colors.popupBackground,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
+        ClintBottomSheet(
+            onDismiss = dismiss,
+            sheetState = rememberClintSheetState(confirmValueChange = { it != SheetValue.Hidden || !installing })
         ) {
-            ClintDialogStatusBarEffect()
             Column(Modifier.fillMaxWidth().heightIn(max = maxSheetHeight).navigationBarsPadding()) {
                 Column(
                     Modifier

@@ -13,10 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.webkit.JavaScriptReplyProxy
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
-import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
+import com.jhaiian.clint.ui.ClintBottomSheet
 import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import java.util.WeakHashMap
@@ -100,13 +98,7 @@ fun UserScriptCommandsSheet(
     val colors = LocalClintColors.current
     val groups = commands.groupBy { it.scriptName }
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.8f
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberClintSheetState(),
-        containerColor = colors.popupBackground,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
-    ) {
-        ClintDialogStatusBarEffect()
+    ClintBottomSheet(onDismiss = onDismiss, sheetState = rememberClintSheetState()) {
         Column(
             Modifier
                 .fillMaxWidth()

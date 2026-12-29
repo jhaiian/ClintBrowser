@@ -37,6 +37,7 @@ import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.lucky.luckyIcon
+import com.jhaiian.clint.ui.glass.insideGlass
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.DataUri
 import com.jhaiian.clint.util.ignoreErrors
@@ -181,7 +182,7 @@ private fun ImageThumbnail(imageUrl: String, referer: String) {
             .padding(top = 16.dp)
             .height(180.dp)
             .clip(cardShape)
-            .background(colors.surfaceVariant)
+            .background(insideGlass(colors.surfaceVariant))
             .border(1.dp, colors.popupStroke, cardShape)
     )
 }
