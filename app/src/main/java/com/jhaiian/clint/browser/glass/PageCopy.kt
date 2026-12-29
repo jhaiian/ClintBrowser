@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.glass
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.PixelCopy
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -30,6 +31,7 @@ import com.jhaiian.clint.ui.glass.ToneGrid
 import com.jhaiian.clint.ui.glass.ToneRange
 import com.jhaiian.clint.ui.glass.copyOnRedraws
 import com.jhaiian.clint.ui.glass.copyPixels
+import com.jhaiian.clint.util.ignoreErrors
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,25 +101,50 @@ class PageCopy(private val activity: ComponentActivity) : ScreenLayer {
 
     private suspend fun follow(page: View, scale: Float) {
         val window = activity.window
+        var taken = false
+        var waited = false
         window.decorView.copyOnRedraws { buffers ->
             val visible = android.graphics.Rect()
             if (!page.getGlobalVisibleRect(visible)) return@copyOnRedraws false
+            val covered = isCovered(visible)
+            if (covered && taken && frame?.visible?.width == visible.width().toFloat()) return@copyOnRedraws true
+            if (covered && !waited) {
+                waited = true
+                return@copyOnRedraws false
+            }
+            waited = false
             val location = IntArray(2)
             page.getLocationInWindow(location)
+            val area = visible.toComposeRect()
+            val visibleInPage = area.translate(-location[0].toFloat(), -location[1].toFloat())
             val bitmap = buffers.next(
                 (visible.width() * scale).roundToInt().coerceAtLeast(1),
                 (visible.height() * scale).roundToInt().coerceAtLeast(1)
             )
-            if (!copyPixels { finished, handler -> PixelCopy.request(window, visible, bitmap, finished, handler) }) return@copyOnRedraws false
-            val area = visible.toComposeRect()
-            bitmap.hidePanels(area)
-            if (frame == null || buffers.differs(bitmap)) {
-                val visibleInPage = area.translate(-location[0].toFloat(), -location[1].toFloat())
+            if (covered) {
+                page.drawInto(bitmap, visibleInPage)
+            } else {
+                if (!copyPixels { finished, handler -> PixelCopy.request(window, visible, bitmap, finished, handler) }) return@copyOnRedraws false
+                bitmap.hidePanels(area)
+            }
+            if (covered || frame == null || buffers.differs(bitmap)) {
                 frame = Frame(page, visibleInPage, bitmap.asImageBitmap(), ToneGrid(bitmap))
                 buffers.swap()
             }
+            taken = true
             true
         }
+    }
+
+    private fun isCovered(visible: android.graphics.Rect): Boolean =
+        panels.any { it.isAttached && it.size.width >= visible.width() && it.size.height >= visible.height() }
+
+    private fun View.drawInto(target: Bitmap, area: Rect) {
+        target.eraseColor(0)
+        val canvas = Canvas(target)
+        canvas.scale(target.width / area.width, target.height / area.height)
+        canvas.translate(-scrollX - area.left, -scrollY - area.top)
+        ignoreErrors { draw(canvas) }
     }
 
     private fun Bitmap.hidePanels(area: Rect) {
