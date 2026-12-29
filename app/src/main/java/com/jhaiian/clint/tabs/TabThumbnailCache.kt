@@ -44,6 +44,7 @@ object TabThumbnailCache {
             val canvas = Canvas(bitmap)
             canvas.drawFilter = PaintFlagsDrawFilter(0, Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
             canvas.scale(scale, scale)
+            canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
             webView.draw(canvas)
             store(webView.context.applicationContext, tabId, bitmap, isIncognito)
         }
