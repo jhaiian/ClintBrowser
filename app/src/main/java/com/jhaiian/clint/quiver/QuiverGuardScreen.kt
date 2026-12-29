@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,7 +59,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -93,6 +91,14 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.quiver.engine.BlockedRequestCounter
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.ClintSwitch
+import com.jhaiian.clint.ui.glass.GlassCard
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassSurface
+import com.jhaiian.clint.ui.glass.GlassTopBar
+import com.jhaiian.clint.ui.glass.GlassTopBarScaffold
+import com.jhaiian.clint.ui.glass.glassCard
+import com.jhaiian.clint.ui.glass.glassSelection
+import com.jhaiian.clint.ui.glass.insideGlass
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.listscreen.ListFastScroller
 import com.jhaiian.clint.ui.listscreen.ListSortKey
@@ -169,35 +175,37 @@ fun QuiverGuardScreen(
         }
     }
 
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            QuiverGuardToolbar(
-                state = state,
-                onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed.map { it.id }) },
-                onInvertSelection = { state.invertSelection(displayed.map { it.id }) },
-                onRefreshClick = onRefreshClick,
-                onFilterListActionsClick = onFilterListActionsClick,
-                onSelectionCheckUpdate = onSelectionCheckUpdate,
-                onSelectionForceUpdate = onSelectionForceUpdate,
-                onSelectionRemove = onSelectionRemove,
-                onSelectionCopyName = onSelectionCopyName,
-                onSelectionCopyLink = onSelectionCopyLink,
-                onSelectionShareLink = onSelectionShareLink,
-                onCheckUpdateActive = onCheckUpdateActive,
-                onCheckUpdateAll = onCheckUpdateAll,
-                onForceUpdateActive = onForceUpdateActive,
-                onForceUpdateAll = onForceUpdateAll,
-                onRecompile = onRecompile
-            )
-            HorizontalDivider(color = colors.divider, thickness = 1.dp)
-
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+    GlassPage {
+        GlassTopBarScaffold(
+            topBar = {
+                QuiverGuardToolbar(
+                    state = state,
+                    onBack = ::handleBack,
+                    onSelectAll = { state.selectAll(displayed.map { it.id }) },
+                    onInvertSelection = { state.invertSelection(displayed.map { it.id }) },
+                    onRefreshClick = onRefreshClick,
+                    onFilterListActionsClick = onFilterListActionsClick,
+                    onSelectionCheckUpdate = onSelectionCheckUpdate,
+                    onSelectionForceUpdate = onSelectionForceUpdate,
+                    onSelectionRemove = onSelectionRemove,
+                    onSelectionCopyName = onSelectionCopyName,
+                    onSelectionCopyLink = onSelectionCopyLink,
+                    onSelectionShareLink = onSelectionShareLink,
+                    onCheckUpdateActive = onCheckUpdateActive,
+                    onCheckUpdateAll = onCheckUpdateAll,
+                    onForceUpdateActive = onForceUpdateActive,
+                    onForceUpdateAll = onForceUpdateAll,
+                    onRecompile = onRecompile
+                )
+                HorizontalDivider(color = colors.divider, thickness = 1.dp)
+            }
+        ) { topInset ->
+            Box(Modifier.fillMaxSize()) {
                 AdaptiveWidthContainer(maxContentWidth) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp + topInset, bottom = 104.dp)
                     ) {
                         if (bannerText != null) {
                             item(key = "banner") { QuiverGuardBanner(bannerText) }
@@ -258,7 +266,7 @@ fun QuiverGuardScreen(
                         itemCount = displayed.size,
                         isInteractive = fastScrollerInteractive,
                         sectionLetterAt = { index -> sectionLetterForFilterList(displayed[index], state.sortKey) },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(top = topInset),
                         headerItemCount = headerItemCount
                     )
                 }
@@ -326,61 +334,62 @@ private fun QuiverGuardHero(
     )
     val statsAlpha by animateFloatAsState(if (masterEnabled) 1f else 0.5f, label = "quiverHeroStats")
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(containerColor)
-            .padding(16.dp)
+    GlassCard(
+        surface = GlassSurface.SETTINGS_CARDS,
+        shape = RoundedCornerShape(28.dp),
+        color = containerColor,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .toggleable(value = masterEnabled, role = Role.Switch, onValueChange = onToggle),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(badgeColor), contentAlignment = Alignment.Center) {
-                Icon(
-                    if (masterEnabled) Icons.Filled.GppGood else Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = if (masterEnabled) colors.onPrimary else colors.iconTint,
-                    modifier = Modifier.size(28.dp)
-                )
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(value = masterEnabled, role = Role.Switch, onValueChange = onToggle),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(badgeColor), contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (masterEnabled) Icons.Filled.GppGood else Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = if (masterEnabled) colors.onPrimary else colors.iconTint,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(
+                        stringResource(if (masterEnabled) R.string.quiver_guard_hero_on else R.string.quiver_guard_hero_off),
+                        color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        stringResource(if (masterEnabled) R.string.quiver_guard_hero_on_summary else R.string.quiver_guard_hero_off_summary),
+                        color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                ClintSwitch(checked = masterEnabled)
             }
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(
-                    stringResource(if (masterEnabled) R.string.quiver_guard_hero_on else R.string.quiver_guard_hero_off),
-                    color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    stringResource(if (masterEnabled) R.string.quiver_guard_hero_on_summary else R.string.quiver_guard_hero_off_summary),
-                    color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            ClintSwitch(checked = masterEnabled)
-        }
 
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp).height(IntrinsicSize.Min).alpha(statsAlpha),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HeroStat(
-                value = compactFormat.format(activeListCount.toLong()),
-                label = stringResource(R.string.quiver_guard_stat_lists),
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            HeroStat(
-                value = compactFormat.format(ruleTotal),
-                label = stringResource(R.string.quiver_guard_stat_rules),
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            HeroStat(
-                value = compactFormat.format(blockedCount),
-                label = stringResource(R.string.quiver_guard_stat_blocked),
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp).height(IntrinsicSize.Min).alpha(statsAlpha),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HeroStat(
+                    value = compactFormat.format(activeListCount.toLong()),
+                    label = stringResource(R.string.quiver_guard_stat_lists),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                HeroStat(
+                    value = compactFormat.format(ruleTotal),
+                    label = stringResource(R.string.quiver_guard_stat_rules),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                HeroStat(
+                    value = compactFormat.format(blockedCount),
+                    label = stringResource(R.string.quiver_guard_stat_blocked),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
         }
     }
 }
@@ -391,7 +400,7 @@ private fun HeroStat(value: String, label: String, modifier: Modifier) {
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.background.copy(alpha = 0.55f))
+            .background(insideGlass(colors.background.copy(alpha = 0.55f)))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
@@ -477,8 +486,7 @@ private fun ToolTile(
     val colors = LocalClintColors.current
     Column(
         modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(colors.cardBackground)
+            .glassCard(GlassSurface.SETTINGS_CARDS, RoundedCornerShape(24.dp), colors.cardBackground)
             .then(interaction)
             .padding(14.dp)
     ) {
@@ -536,8 +544,7 @@ private fun FilterListSearchEmpty(query: String) {
         color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(GroupOuterRadius))
-            .background(colors.cardBackground)
+            .glassCard(GlassSurface.SETTINGS_CARDS, RoundedCornerShape(GroupOuterRadius), colors.cardBackground)
             .padding(horizontal = 16.dp, vertical = 20.dp)
     )
 }
@@ -574,8 +581,8 @@ private fun FilterListRow(
             .fillMaxWidth()
             .padding(vertical = 1.dp)
             .alpha(rowAlpha)
-            .clip(shape)
-            .background(containerColor)
+            .glassCard(GlassSurface.SETTINGS_CARDS, shape, containerColor)
+            .glassSelection(GlassSurface.SETTINGS_CARDS, isSelected)
             .combinedClickable(enabled = masterEnabled && !interactionLocked, onClick = onClick, onLongClick = onLongClick)
             .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -701,7 +708,7 @@ private fun QuiverGuardToolbar(
     val showToolbarIcons = !state.isInSelectionMode && !state.isSearchMode
     var selectionItemOptionsMenuOpen by remember { mutableStateOf(false) }
 
-    Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
+    GlassTopBar(colors.surface, elevation = 4.dp) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,7 +44,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +69,12 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.SettingsRow
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.ClintSwitch
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassSurface
+import com.jhaiian.clint.ui.glass.GlassTopBar
+import com.jhaiian.clint.ui.glass.GlassTopBarScaffold
+import com.jhaiian.clint.ui.glass.glassCard
+import com.jhaiian.clint.ui.glass.glassSelection
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.listscreen.ListFastScroller
 import com.jhaiian.clint.ui.listscreen.ListSortKey
@@ -124,36 +128,38 @@ fun UserScriptsScreen(
         }
     }
 
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            UserScriptsToolbar(
-                state = state,
-                onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed.map { it.script.id }) },
-                onInvertSelection = { state.invertSelection(displayed.map { it.script.id }) },
-                onRefreshClick = onRefreshClick,
-                onSelectionCheckUpdate = onSelectionCheckUpdate,
-                onSelectionForceUpdate = onSelectionForceUpdate,
-                onSelectionRemove = onDeleteSelected,
-                onSelectionCopyName = onSelectionCopyName,
-                onSelectionCopyLink = onSelectionCopyLink,
-                onSelectionShareLink = onSelectionShareLink,
-                onCheckUpdateActive = onCheckUpdateActive,
-                onCheckUpdateAll = onCheckUpdateAll,
-                onForceUpdateActive = onForceUpdateActive,
-                onForceUpdateAll = onForceUpdateAll
-            )
-            HorizontalDivider(color = colors.divider, thickness = 1.dp)
-
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+    GlassPage {
+        GlassTopBarScaffold(
+            topBar = {
+                UserScriptsToolbar(
+                    state = state,
+                    onBack = ::handleBack,
+                    onSelectAll = { state.selectAll(displayed.map { it.script.id }) },
+                    onInvertSelection = { state.invertSelection(displayed.map { it.script.id }) },
+                    onRefreshClick = onRefreshClick,
+                    onSelectionCheckUpdate = onSelectionCheckUpdate,
+                    onSelectionForceUpdate = onSelectionForceUpdate,
+                    onSelectionRemove = onDeleteSelected,
+                    onSelectionCopyName = onSelectionCopyName,
+                    onSelectionCopyLink = onSelectionCopyLink,
+                    onSelectionShareLink = onSelectionShareLink,
+                    onCheckUpdateActive = onCheckUpdateActive,
+                    onCheckUpdateAll = onCheckUpdateAll,
+                    onForceUpdateActive = onForceUpdateActive,
+                    onForceUpdateAll = onForceUpdateAll
+                )
+                HorizontalDivider(color = colors.divider, thickness = 1.dp)
+            }
+        ) { topInset ->
+            Box(Modifier.fillMaxSize()) {
                 AdaptiveWidthContainer(maxContentWidth) {
                     if (state.scripts.isEmpty()) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = topInset)) {
                             MasterSwitchRow(state.isEnabled, onToggleMasterEnabled)
                             UserScriptsEmptyState(onCreateNew = onCreateNew, onAddFromLink = onAddFromLink)
                         }
                     } else {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().padding(top = topInset)) {
                             MasterSwitchRow(state.isEnabled, onToggleMasterEnabled)
                             if (!state.isEnabled) {
                                 UserScriptsOffBanner { onToggleMasterEnabled(true) }
@@ -244,8 +250,7 @@ private fun UserScriptsOffBanner(onTurnOn: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceVariant)
+            .glassCard(GlassSurface.SETTINGS_CARDS, RoundedCornerShape(14.dp), colors.surfaceVariant)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -335,7 +340,7 @@ private fun UserScriptsToolbar(
     val showToolbarIcons = !state.isInSelectionMode && !state.isSearchMode
     var selectionItemOptionsMenuOpen by remember { mutableStateOf(false) }
 
-    Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
+    GlassTopBar(colors.surface, elevation = 4.dp) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
@@ -471,8 +476,8 @@ private fun UserScriptRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
+            .glassCard(GlassSurface.SETTINGS_CARDS, RoundedCornerShape(14.dp), cardColor)
+            .glassSelection(GlassSurface.SETTINGS_CARDS, isSelected)
             .combinedClickable(enabled = !interactionLocked, onClick = onClick, onLongClick = onLongClick)
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically

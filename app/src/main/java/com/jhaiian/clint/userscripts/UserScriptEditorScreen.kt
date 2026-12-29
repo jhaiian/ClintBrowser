@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -50,13 +49,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,10 +93,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
+import com.jhaiian.clint.ui.ClintBottomSheet
 import com.jhaiian.clint.ui.ClintCompactTextField
-import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.ClintDropdownMenu
 import com.jhaiian.clint.ui.ClintSnackbarHost
+import com.jhaiian.clint.ui.glass.GlassBarShape
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassPanel
+import com.jhaiian.clint.ui.glass.GlassSurface
+import com.jhaiian.clint.ui.glass.GlassTopBar
+import com.jhaiian.clint.ui.glass.GlassTopBarGroup
+import com.jhaiian.clint.ui.glass.LocalInsideGlass
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.rememberClintSheetState
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -162,30 +166,32 @@ fun UserScriptEditorScreen(
     val compactTopBar = LocalConfiguration.current.screenWidthDp < COMPACT_TOP_BAR_WIDTH
     val showKeyRow = WindowInsets.isImeVisible && controller.isFocused && !state.readOnly
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    GlassPage {
         Column(
             Modifier
                 .fillMaxSize()
                 .imePadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         ) {
-            EditorTopBar(
-                state = state,
-                title = title,
-                compact = compactTopBar,
-                onBack = onBack,
-                onSave = onSave,
-                onInstall = onInstall,
-                onDelete = onDelete,
-                onWordWrapChange = onWordWrapChange
-            )
-            if (state.findVisible) {
-                EditorFindBar(
-                    controller = controller,
-                    readOnly = state.readOnly,
-                    focusRequest = state.findFocusRequest,
-                    onClose = { state.findVisible = false }
+            GlassTopBarGroup(colors.surface) {
+                EditorTopBar(
+                    state = state,
+                    title = title,
+                    compact = compactTopBar,
+                    onBack = onBack,
+                    onSave = onSave,
+                    onInstall = onInstall,
+                    onDelete = onDelete,
+                    onWordWrapChange = onWordWrapChange
                 )
+                if (state.findVisible) {
+                    EditorFindBar(
+                        controller = controller,
+                        readOnly = state.readOnly,
+                        focusRequest = state.findFocusRequest,
+                        onClose = { state.findVisible = false }
+                    )
+                }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val sidePanel = maxWidth >= SIDE_PANEL_MIN_WIDTH
@@ -201,7 +207,14 @@ fun UserScriptEditorScreen(
                     )
                     if (sidePanel && state.infoVisible) {
                         VerticalDivider(color = colors.divider)
-                        Surface(color = colors.surface, modifier = Modifier.width(320.dp).fillMaxHeight()) {
+                        GlassPanel(
+                            surface = GlassSurface.TOP_BARS,
+                            shape = GlassBarShape,
+                            color = colors.surface,
+                            modifier = Modifier.width(320.dp).fillMaxHeight(),
+                            castShadow = false,
+                            backing = Color.Transparent
+                        ) {
                             ScriptInfoContent(
                                 entries = headerEntries,
                                 onJump = controller::jumpToLine,
@@ -222,10 +235,12 @@ fun UserScriptEditorScreen(
                     )
                 }
             }
-            if (showKeyRow) {
-                EditorKeyRow(controller)
+            GlassTopBarGroup(colors.surface) {
+                if (showKeyRow) {
+                    EditorKeyRow(controller)
+                }
+                EditorStatusBar(controller)
             }
-            EditorStatusBar(controller)
         }
         Box(Modifier.fillMaxSize().imePadding()) {
             ClintSnackbarHost(snackbarHostState)
@@ -250,7 +265,7 @@ private fun EditorTopBar(
     val unsavedDesc = stringResource(R.string.user_scripts_editor_unsaved_desc)
     val infoDesc = stringResource(R.string.user_scripts_editor_info_desc)
 
-    Surface(color = colors.surface, shadowElevation = 3.dp, modifier = Modifier.statusBarsPadding()) {
+    GlassTopBar(colors.surface, elevation = 3.dp) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -370,6 +385,11 @@ private fun EditorIconButton(
 }
 
 @Composable
+private fun EditorBar(content: @Composable () -> Unit) {
+    Surface(color = if (LocalInsideGlass.current) Color.Transparent else LocalClintColors.current.surface, content = content)
+}
+
+@Composable
 private fun EditorFindBar(
     controller: UserScriptEditorController,
     readOnly: Boolean,
@@ -392,7 +412,7 @@ private fun EditorFindBar(
     DisposableEffect(Unit) { onDispose { controller.stopSearch() } }
 
     val hasMatches = query.isNotEmpty() && controller.matchCount > 0
-    Surface(color = colors.surface) {
+    EditorBar {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ClintCompactTextField(
@@ -510,7 +530,7 @@ private fun FindToggle(label: String, checked: Boolean, enabled: Boolean = true,
 private fun EditorKeyRow(controller: UserScriptEditorController) {
     val colors = LocalClintColors.current
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Surface(color = colors.surface) {
+        EditorBar {
             Column {
                 HorizontalDivider(color = colors.divider)
                 Row(
@@ -558,7 +578,7 @@ private fun EditorKey(description: String?, onClick: () -> Unit, content: @Compo
 @Composable
 private fun EditorStatusBar(controller: UserScriptEditorController) {
     val colors = LocalClintColors.current
-    Surface(color = colors.surface) {
+    EditorBar {
         Column {
             HorizontalDivider(color = colors.divider)
             Row(
@@ -603,15 +623,8 @@ private fun ScriptInfoSheet(
     onJump: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val colors = LocalClintColors.current
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.8f
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberClintSheetState(),
-        containerColor = colors.popupBackground,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
-    ) {
-        ClintDialogStatusBarEffect()
+    ClintBottomSheet(onDismiss = onDismiss, sheetState = rememberClintSheetState()) {
         ScriptInfoContent(
             entries = entries,
             onJump = onJump,

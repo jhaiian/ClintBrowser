@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -48,6 +46,9 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.SettingsRow
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.ClintSwitch
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassTopBar
+import com.jhaiian.clint.ui.glass.GlassTopBarScaffold
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @Composable
@@ -75,30 +76,33 @@ fun UserScriptDetailsScreen(
     fun formatDate(millis: Long): String =
         DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR)
 
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = colors.onSurface)
-                    }
-                    Text(
-                        stringResource(R.string.user_scripts_details_title),
-                        color = colors.onSurface,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp)
-                    )
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.user_scripts_details_edit), tint = colors.iconTint)
+    GlassPage {
+        GlassTopBarScaffold(
+            topBar = {
+                GlassTopBar(colors.surface, elevation = 4.dp) {
+                    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = colors.onSurface)
+                        }
+                        Text(
+                            stringResource(R.string.user_scripts_details_title),
+                            color = colors.onSurface,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 4.dp)
+                        )
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.user_scripts_details_edit), tint = colors.iconTint)
+                        }
                     }
                 }
+                HorizontalDivider(color = colors.divider, thickness = 1.dp)
             }
-            HorizontalDivider(color = colors.divider, thickness = 1.dp)
+        ) { topInset ->
             AdaptiveWidthContainer(maxContentWidth) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = topInset).navigationBarsPadding().padding(bottom = 24.dp)) {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                         UserScriptIcon(metadata, script.sourceUrl, 56.dp)
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {

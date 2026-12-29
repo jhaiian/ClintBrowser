@@ -1,6 +1,13 @@
 package com.jhaiian.clint.quiver
 import com.jhaiian.clint.ui.ClintDialogButton
 import com.jhaiian.clint.ui.ClintDialogFooter
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassSurface
+import com.jhaiian.clint.ui.glass.GlassTopBar
+import com.jhaiian.clint.ui.glass.GlassTopBarGroup
+import com.jhaiian.clint.ui.glass.GlassTopBarScaffold
+import com.jhaiian.clint.ui.glass.glassCard
+import com.jhaiian.clint.ui.glass.glassSelection
 import com.jhaiian.clint.ui.listscreen.SelectionState
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -14,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 import com.jhaiian.clint.R
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -27,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,7 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.jhaiian.clint.ui.ClintOutlinedTextField
-import androidx.compose.material3.Surface
 import com.jhaiian.clint.ui.ClintSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -114,28 +117,32 @@ fun ManualFilterScreen(
         }
     }
 
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ManualFilterToolbar(
-                state = state,
-                onBack = ::handleBack,
-                onSelectAll = { state.selectAll(displayed.map { it.id }) },
-                onInvertSelection = { state.invertSelection(displayed.map { it.id }) }
-            )
-            HorizontalDivider(color = colors.divider, thickness = 1.dp)
+    GlassPage {
+        GlassTopBarScaffold(
+            topBar = {
+                GlassTopBarGroup(colors.surface) {
+                    ManualFilterToolbar(
+                        state = state,
+                        onBack = ::handleBack,
+                        onSelectAll = { state.selectAll(displayed.map { it.id }) },
+                        onInvertSelection = { state.invertSelection(displayed.map { it.id }) }
+                    )
+                    HorizontalDivider(color = colors.divider, thickness = 1.dp)
 
-            Row(
-                Modifier.fillMaxWidth().clickable { onToggleEnabled(!state.isEnabled) }.padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.quiver_guard_manual_filter_master_switch_title), color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text(stringResource(R.string.quiver_guard_manual_filter_master_switch_summary), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onToggleEnabled(!state.isEnabled) }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.quiver_guard_manual_filter_master_switch_title), color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.quiver_guard_manual_filter_master_switch_summary), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                        ClintSwitch(checked = state.isEnabled)
+                    }
                 }
-                ClintSwitch(checked = state.isEnabled)
             }
-
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+        ) { topInset ->
+            Box(Modifier.fillMaxSize()) {
                 if (displayed.isEmpty()) {
                     Text(
                         stringResource(
@@ -143,14 +150,14 @@ fun ManualFilterScreen(
                             else R.string.quiver_guard_manual_filter_no_results
                         ),
                         color = colors.secondaryText, fontSize = 14.sp,
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                        modifier = Modifier.align(Alignment.Center).padding(top = topInset).padding(32.dp)
                     )
                 } else {
                     AdaptiveWidthContainer(maxContentWidth) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)
+                            contentPadding = PaddingValues(top = 4.dp + topInset, bottom = 88.dp)
                         ) {
                             items(displayed, key = { it.id }) { rule ->
                                 ManualFilterRuleRow(
@@ -174,7 +181,7 @@ fun ManualFilterScreen(
                             itemCount = displayed.size,
                             isInteractive = fastScrollerInteractive,
                             sectionLetterAt = { index -> sectionLetterForManualFilterRule(displayed[index]) },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().padding(top = topInset)
                         )
                     }
                 }
@@ -212,7 +219,7 @@ private fun ManualFilterToolbar(
     val colors = LocalClintColors.current
     val showToolbarIcons = !state.isInSelectionMode && !state.isSearchMode
 
-    Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
+    GlassTopBar(colors.surface, elevation = 4.dp) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
@@ -291,8 +298,8 @@ private fun ManualFilterRuleRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
+            .glassCard(GlassSurface.SETTINGS_CARDS, RoundedCornerShape(14.dp), cardColor)
+            .glassSelection(GlassSurface.SETTINGS_CARDS, isSelected)
             .alpha(if (masterEnabled) 1f else 0.6f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
