@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser
+import com.jhaiian.clint.bookmarks.BookmarkTabsRequest
 import com.jhaiian.clint.browser.network.NetworkSwitchMonitor
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.delegates.*
@@ -396,8 +397,12 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         } else {
             val intentUrl = getUrlFromIntent(intent)
             val newTabIncognito = newTabModeFrom(intent)
+            val bookmarkTabs = BookmarkTabsRequest.take(intent)
             setIntent(Intent())
-            if (newTabIncognito != null) {
+            if (bookmarkTabs != null) {
+                restoreTabs()
+                openBookmarkTabs(bookmarkTabs)
+            } else if (newTabIncognito != null) {
                 restoreTabs()
                 openNewTab(isIncognito = newTabIncognito)
             } else if (!intentUrl.isNullOrEmpty()) {
@@ -446,11 +451,14 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         val url = getUrlFromIntent(intent)
         val newTabIncognito = newTabModeFrom(intent)
         val searchAction = searchActionFrom(intent)
+        val bookmarkTabs = BookmarkTabsRequest.take(intent)
         setIntent(Intent())
         if (wasShortcutFrameless) {
             exitShortcutFramelessToNormal()
         }
-        if (newTabIncognito != null) {
+        if (bookmarkTabs != null) {
+            openBookmarkTabs(bookmarkTabs)
+        } else if (newTabIncognito != null) {
             openNewTab(isIncognito = newTabIncognito)
         } else if (!url.isNullOrEmpty()) {
             openNewTab(isIncognito = false, url = url, openedExternally = true)

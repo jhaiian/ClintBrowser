@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.delegates
+import com.jhaiian.clint.bookmarks.BookmarkTabsRequest
 import com.jhaiian.clint.parental.ParentalControls
 import com.jhaiian.clint.browser.find.closeFindForTab
 import com.jhaiian.clint.browser.MainActivity
@@ -195,10 +196,11 @@ internal fun MainActivity.openNewTabSilent(
     title: String? = null,
     profileId: String = WebProfiles.DEFAULT_ID,
     groupId: String? = null,
-    isPinned: Boolean = false
+    isPinned: Boolean = false,
+    isIncognito: Boolean = false
 ) {
-    val webView = createWebView(false, WebProfiles.resolve(this, profileId))
-    val tab = BrowserTab(id = id, url = url, shortcutId = shortcutId, profileId = WebProfiles.profileOf(webView), groupId = groupId, isPinned = isPinned, webView = webView)
+    val webView = createWebView(isIncognito, WebProfiles.resolve(this, profileId))
+    val tab = BrowserTab(id = id, url = url, isIncognito = isIncognito, shortcutId = shortcutId, profileId = WebProfiles.profileOf(webView), groupId = groupId, isPinned = isPinned, webView = webView)
     if (!title.isNullOrBlank()) tab.title = title
     tabManager.add(tab)
     bindTab(tab)
@@ -222,6 +224,20 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
     webView.onPause()
     updateTabCount()
     return tab
+}
+
+internal fun MainActivity.openBookmarkTabs(request: BookmarkTabsRequest.Tabs) {
+    withIncognitoAccess(request.incognito) {
+        captureActiveTabThumbnail()
+        val profileId = if (request.incognito) WebProfiles.DEFAULT_ID else activeProfileId()
+        val ids = request.bookmarks.map { bookmark ->
+            UUID.randomUUID().toString().also { id ->
+                openNewTabSilent(bookmark.url, id, deferLoad = true, title = bookmark.title, profileId = profileId, isIncognito = request.incognito)
+            }
+        }
+        ids.firstOrNull()?.let { activateTab(it) }
+        saveTabs()
+    }
 }
 
 internal fun MainActivity.activeProfileId(): String = tabManager.activeProfileId
