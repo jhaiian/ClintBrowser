@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.SettingsScreenScaffold
+import com.jhaiian.clint.ui.glass.GlassCard
+import com.jhaiian.clint.ui.glass.GlassSurface
 import com.jhaiian.clint.ui.theme.ClintColors
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
@@ -56,6 +57,7 @@ private const val SORA_EDITOR_URL = "https://github.com/Rosemoe/sora-editor"
 private const val SORA_EDITOR_LICENSE_URL = "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
 private const val MEDIA3_URL = "https://developer.android.com/guide/topics/media/media3"
 private const val COLORPICKER_URL = "https://github.com/skydoves/colorpicker-compose"
+private const val BACKDROP_URL = "https://github.com/Kyant0/AndroidLiquidGlass"
 
 private class MoreApp(@StringRes val name: Int, @StringRes val summary: Int, val url: String)
 
@@ -67,9 +69,10 @@ private val MoreApps = listOf(
 
 @Composable
 private fun AboutCard(label: String, colors: ClintColors, content: @Composable () -> Unit) {
-    Surface(
-        color = colors.cardBackground,
+    GlassCard(
+        surface = GlassSurface.SETTINGS_CARDS,
         shape = RoundedCornerShape(14.dp),
+        color = colors.cardBackground,
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -368,6 +371,12 @@ fun AboutScreen(
                 stringResource(R.string.about_library_colorpicker_label), stringResource(R.string.about_library_colorpicker_license),
                 stringResource(R.string.about_library_colorpicker_usage), colors,
                 { onLinkClick(COLORPICKER_URL) }, { onLinkClick(APACHE_2_LICENSE_URL) }
+            )
+            AboutThinDivider(colors.surfaceVariant)
+            AboutLibraryEntry(
+                stringResource(R.string.about_library_backdrop_label), stringResource(R.string.about_library_backdrop_license),
+                stringResource(R.string.about_library_backdrop_usage), colors,
+                { onLinkClick(BACKDROP_URL) }, { onLinkClick(APACHE_2_LICENSE_URL) }
             )
         }
 

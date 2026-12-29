@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,13 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +49,14 @@ import com.jhaiian.clint.settings.browser.BrowserSettings
 import com.jhaiian.clint.settings.browser.HomepageRows
 import com.jhaiian.clint.settings.browser.SuggestionRows
 import com.jhaiian.clint.settings.browser.VideoPlayerRows
+import com.jhaiian.clint.settings.common.LocalSettingsTopInset
 import com.jhaiian.clint.settings.common.SettingsGroupSpec
 import com.jhaiian.clint.settings.datasaver.DataSaverSettings
 import com.jhaiian.clint.settings.devtools.DevToolsSettings
 import com.jhaiian.clint.settings.downloads.DownloadAppearanceSettings
 import com.jhaiian.clint.settings.downloads.DownloadSettings
 import com.jhaiian.clint.settings.find.FindSettings
+import com.jhaiian.clint.settings.lookandfeel.LiquidGlassSettings
 import com.jhaiian.clint.settings.lookandfeel.LookAndFeelSettings
 import com.jhaiian.clint.settings.misc.MiscSettings
 import com.jhaiian.clint.settings.parental.ParentalSettings
@@ -64,6 +64,11 @@ import com.jhaiian.clint.settings.privacy.PrivacySettings
 import com.jhaiian.clint.settings.site.SiteSettings
 import com.jhaiian.clint.settings.translations.TranslationSettings
 import com.jhaiian.clint.settings.update.UpdateSettings
+import com.jhaiian.clint.ui.glass.GlassCard
+import com.jhaiian.clint.ui.glass.GlassLookStore
+import com.jhaiian.clint.ui.glass.GlassPage
+import com.jhaiian.clint.ui.glass.GlassSurface
+import com.jhaiian.clint.ui.glass.GlassTopBar
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.rememberMaxContentWidth
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -110,6 +115,8 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
     SettingsDestination.entries.filter { it.parent == null }.forEach { category(it) }
 
     page(context, SettingsDestination.LOOK_AND_FEEL, LookAndFeelSettings.groups)
+
+    page(context, SettingsDestination.LIQUID_GLASS, LiquidGlassSettings.groups)
 
     page(context, SettingsDestination.BROWSER, BrowserSettings.groups)
 
@@ -196,7 +203,7 @@ fun SettingsSearchToolbar(
     onClose: () -> Unit
 ) {
     val colors = LocalClintColors.current
-    Surface(color = colors.background, modifier = Modifier.statusBarsPadding()) {
+    GlassTopBar(colors.background) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = colors.onSurface)
@@ -214,15 +221,16 @@ fun SettingsSearchToolbar(
 
 @Composable
 fun SettingsSearchResults(query: String, onResultClick: (SettingsSearchResult) -> Unit) {
-    val colors = LocalClintColors.current
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val entries = remember(context, configuration) { resolveEntries(context) }
+    val glassLook by GlassLookStore.look(context).collectAsState()
+    val entries = remember(context, configuration, glassLook) { resolveEntries(context) }
     val results = remember(entries, query) { searchEntries(entries, query) }
     val maxContentWidth = rememberMaxContentWidth(context)
+    val topInset = LocalSettingsTopInset.current
 
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
+    GlassPage {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             when {
                 query.isBlank() -> SearchMessage(stringResource(R.string.settings_search_prompt), showIcon = true)
@@ -231,7 +239,7 @@ fun SettingsSearchResults(query: String, onResultClick: (SettingsSearchResult) -
                     modifier = Modifier
                         .then(if (maxContentWidth != null) Modifier.widthIn(max = maxContentWidth) else Modifier.fillMaxWidth())
                         .fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(results) { resolved ->
@@ -254,7 +262,7 @@ fun SettingsSearchResults(query: String, onResultClick: (SettingsSearchResult) -
 @Composable
 private fun SearchMessage(text: String, showIcon: Boolean) {
     val colors = LocalClintColors.current
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(top = LocalSettingsTopInset.current).padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (showIcon) {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(48.dp))
@@ -274,10 +282,11 @@ private fun SearchMessage(text: String, showIcon: Boolean) {
 @Composable
 private fun SearchResultCard(resolved: ResolvedEntry, onClick: () -> Unit) {
     val colors = LocalClintColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
+    GlassCard(
+        surface = GlassSurface.SETTINGS_CARDS,
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.cardBackground)
+        color = colors.cardBackground,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
