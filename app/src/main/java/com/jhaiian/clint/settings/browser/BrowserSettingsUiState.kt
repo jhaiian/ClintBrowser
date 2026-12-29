@@ -19,7 +19,8 @@ class BrowserSettingsUiState(
     initialCustomSslWarnings: Boolean,
     initialCustomDateTimePickers: Boolean,
     initialCustomColorPicker: Boolean,
-    initialRememberBrowsingMode: Boolean
+    initialRememberBrowsingMode: Boolean,
+    initialOpenTabsNextToCurrent: Boolean
 ) {
     var deleteInactiveTabs by mutableStateOf(initialDeleteInactiveTabs)
     var searchEngine by mutableStateOf(initialSearchEngine)
@@ -36,6 +37,7 @@ class BrowserSettingsUiState(
     var customDateTimePickers by mutableStateOf(initialCustomDateTimePickers)
     var customColorPicker by mutableStateOf(initialCustomColorPicker)
     var rememberBrowsingMode by mutableStateOf(initialRememberBrowsingMode)
+    var openTabsNextToCurrent by mutableStateOf(initialOpenTabsNextToCurrent)
     var deleteInactiveTabsDialogOpen by mutableStateOf(false)
     var searchEngineDialogOpen by mutableStateOf(false)
     var searchSuggestionsApiDialogOpen by mutableStateOf(false)

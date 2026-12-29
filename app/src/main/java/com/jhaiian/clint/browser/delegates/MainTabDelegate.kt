@@ -25,6 +25,7 @@ import com.jhaiian.clint.profiles.ActiveProfile
 import java.util.UUID
 
 internal const val PREF_REMEMBER_BROWSING_MODE = "remember_browsing_mode"
+internal const val PREF_OPEN_TABS_NEXT_TO_CURRENT = "open_tabs_next_to_current"
 internal const val PREF_BACK_RETURN_HOME = "back_return_home"
 internal const val PREF_LAST_BROWSING_MODE_INCOGNITO = "last_browsing_mode_incognito"
 
@@ -217,7 +218,7 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
     val webView = createWebView(isIncognito, WebProfiles.resolve(this, sourceProfile))
     val inheritedGroupId = sourceTab?.groupId
     val tab = BrowserTab(url = url, isIncognito = isIncognito, openerTabId = openerTabId, profileId = WebProfiles.profileOf(webView), groupId = inheritedGroupId, webView = webView)
-    tabManager.addInBackground(tab)
+    tabManager.addInBackground(tab, placementAnchor(sourceTab?.id))
     bindTab(tab)
     prepareCacheForNavigation(tab, url)
     webView.loadUrl(url)
@@ -266,7 +267,7 @@ internal fun MainActivity.switchProfile(profileId: String) {
     saveTabs()
 }
 
-internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, openedExternally: Boolean = false) {
+internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, openedExternally: Boolean = false, afterTabId: String? = openerTabId) {
     withIncognitoAccess(isIncognito) {
         captureActiveTabThumbnail()
         val opener = tabManager.find(openerTabId)
@@ -281,12 +282,15 @@ internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHome
         if (!isIncognito && !inShortcut && resolvedProfile != tabManager.activeProfileId) applyActiveProfile(resolvedProfile)
         val webView = createWebView(isIncognito, resolvedProfile)
         val tab = BrowserTab(isIncognito = isIncognito, openerTabId = openerTabId, shortcutId = shortcutId, previousTabId = previousTabId, profileId = WebProfiles.profileOf(webView), groupId = resolvedGroupId, openedExternally = openedExternally, webView = webView)
-        val index = tabManager.add(tab)
+        val index = tabManager.add(tab, placementAnchor(afterTabId))
         bindTab(tab)
         activateTab(index)
         loadUrl(url)
     }
 }
+
+private fun MainActivity.placementAnchor(tabId: String?): String? =
+    tabId.takeIf { prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, false) }
 
 internal fun MainActivity.switchToTabMode(incognito: Boolean) {
     val index = tabManager.tabs.indexOfLast {

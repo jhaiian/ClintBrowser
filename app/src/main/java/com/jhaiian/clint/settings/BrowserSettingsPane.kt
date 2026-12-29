@@ -16,6 +16,7 @@ import com.jhaiian.clint.blocker.WebsiteBlockerActivity
 import com.jhaiian.clint.bookmarks.BookmarksActivity
 import com.jhaiian.clint.browser.IncognitoSearchEngineKey
 import com.jhaiian.clint.browser.IncognitoSearchSuggestionsApiKey
+import com.jhaiian.clint.browser.delegates.PREF_OPEN_TABS_NEXT_TO_CURRENT
 import com.jhaiian.clint.browser.delegates.PREF_REMEMBER_BROWSING_MODE
 import com.jhaiian.clint.browser.incognitoSearchEngineSetting
 import com.jhaiian.clint.browser.incognitoSearchSuggestionsApiSetting
@@ -50,7 +51,8 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
             initialCustomSslWarnings = prefs.getBoolean("custom_ssl_warnings_enabled", true),
             initialCustomDateTimePickers = prefs.getBoolean("custom_date_time_pickers_enabled", true),
             initialCustomColorPicker = prefs.getBoolean("custom_color_picker_enabled", true),
-            initialRememberBrowsingMode = prefs.getBoolean(PREF_REMEMBER_BROWSING_MODE, false)
+            initialRememberBrowsingMode = prefs.getBoolean(PREF_REMEMBER_BROWSING_MODE, false),
+            initialOpenTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, false)
         )
     }
     var confirmDialog by remember { mutableStateOf<ConfirmDialogConfig?>(null) }
@@ -70,6 +72,7 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         uiState.customDateTimePickers = prefs.getBoolean("custom_date_time_pickers_enabled", true)
         uiState.customColorPicker = prefs.getBoolean("custom_color_picker_enabled", true)
         uiState.rememberBrowsingMode = prefs.getBoolean(PREF_REMEMBER_BROWSING_MODE, false)
+        uiState.openTabsNextToCurrent = prefs.getBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, false)
     }
 
     fun onDeleteInactiveTabsConfirmed(selected: String) {
@@ -235,11 +238,18 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         uiState.rememberBrowsingMode = newValue
     }
 
+    fun onOpenTabsNextToCurrentRowClicked() {
+        val newValue = !uiState.openTabsNextToCurrent
+        prefs.edit().putBoolean(PREF_OPEN_TABS_NEXT_TO_CURRENT, newValue).apply()
+        uiState.openTabsNextToCurrent = newValue
+    }
+
     BrowserSettingsScreen(
         state = uiState,
         onHomepageRowClicked = onHomepageClick,
         onSuggestionsRowClicked = onSuggestionsClick,
         onDeleteInactiveTabsConfirmed = ::onDeleteInactiveTabsConfirmed,
+        onOpenTabsNextToCurrentRowClicked = ::onOpenTabsNextToCurrentRowClicked,
         onSearchEngineConfirmed = ::onSearchEngineConfirmed,
         onSearchSuggestionsApiConfirmed = ::onSearchSuggestionsApiConfirmed,
         onIncognitoSearchEngineConfirmed = ::onIncognitoSearchEngineConfirmed,

@@ -35,6 +35,8 @@
     <string name="delete_inactive_tabs_summary_1_day">Após 1 dia</string>
     <string name="delete_inactive_tabs_summary_1_week">Após 1 semana</string>
     <string name="delete_inactive_tabs_summary_1_month">Após 1 mês</string>
+    <string name="open_tabs_next_to_current_title">Abrir guias ao lado da atual</string>
+    <string name="open_tabs_next_to_current_summary">As guias abertas a partir de uma página aparecem ao lado dela, e não no fim da lista</string>
     <string name="frameless_shortcut_title">Sem moldura</string>
     <string name="frameless_shortcut_summary">Ocultar a barra de pesquisa e a barra inferior quando um atalho é aberto pela tela inicial</string>
     <string name="shortcut_separate_app_title">Abrir como app separado</string>

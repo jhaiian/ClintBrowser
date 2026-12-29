@@ -21,6 +21,7 @@ data class BrowserTab(
     val webView: ClintWebView
 ) {
     var lastActiveAt: Long = System.currentTimeMillis()
+    var placedAfterTabId: String? = null
 
     val restorableUrl: String?
         get() = sequenceOf(pendingUrl, webView.url, url).firstOrNull { !it.isNullOrEmpty() && it != "about:blank" }
