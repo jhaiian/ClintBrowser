@@ -3117,6 +3117,13 @@
     <string name="video_player_pause">Pause</string>
     <string name="custom_tab_open_in_clint">Open in Clint</string>
     <string name="menu_find_in_page">Find in page</string>
+    <string name="menu_download_page">Download page</string>
+    <string name="download_page_pdf">PDF</string>
+    <string name="download_page_pdf_desc">Opens the print screen, where you can save it as a PDF</string>
+    <string name="download_page_web">Web page</string>
+    <string name="download_page_web_desc">A single web archive that looks closer to the original</string>
+    <string name="download_page_preparing">Preparing the page…</string>
+    <string name="download_page_failed">Couldn\'t download this page</string>
     <string name="find_hint">Find in page</string>
     <string name="find_counter">%1$d/%2$d</string>
     <string name="find_no_results">No results</string>

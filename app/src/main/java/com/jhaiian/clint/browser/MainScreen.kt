@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser
+import com.jhaiian.clint.browser.dialogs.SavePageDialog
 import com.jhaiian.clint.browser.home.ClintHomeScreen
 import com.jhaiian.clint.browser.home.rememberHomeGlass
 import androidx.compose.animation.AnimatedVisibility
@@ -371,6 +372,9 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         state.devToolsPick?.let { pick -> DevToolsPickBanner(pick) }
         state.cookiesControlRequest?.let { req ->
             CookiesControlDialog(req) { state.cookiesControlRequest = null }
+        }
+        state.savePageRequest?.let { req ->
+            SavePageDialog(req) { state.savePageRequest = null }
         }
         state.cookiesControlExportRequest?.let { req ->
             CookiesControlExportDialog(req) { state.cookiesControlExportRequest = null }

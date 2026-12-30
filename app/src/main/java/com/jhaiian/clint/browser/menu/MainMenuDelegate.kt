@@ -2,6 +2,7 @@ package com.jhaiian.clint.browser.menu
 
 import android.content.Intent
 import android.net.Uri
+import com.jhaiian.clint.browser.delegates.openSavePage
 import com.jhaiian.clint.R
 import com.jhaiian.clint.blocker.WebsiteBlocker
 import com.jhaiian.clint.blocker.WebsiteBlockerActivity
@@ -142,6 +143,7 @@ internal class BrowserMenuActions(
     val onSettings: () -> Unit = {},
     val onReaderMode: () -> Unit = {},
     val onFindInPage: () -> Unit = {},
+    val onDownloadPage: () -> Unit = {},
     val onDataSaver: () -> Unit = {},
     val onOpenDataSaverSettings: () -> Unit = {},
     val onOpenDesktopModeSettings: () -> Unit = {},
@@ -268,6 +270,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onSettings = { dismiss(); onMenuSettings() },
     onReaderMode = { dismiss(); openReaderMode() },
     onFindInPage = { dismiss(); openFind() },
+    onDownloadPage = { dismiss(); openSavePage() },
     onDataSaver = { dismiss(); prefs[DataSaverMode.ENABLED] = !prefs[DataSaverMode.ENABLED] },
     onOpenDataSaverSettings = { dismiss(); openSettingsPage("data_saver") },
     onOpenDesktopModeSettings = { dismiss(); startActivity(Intent(this, DesktopModeActivity::class.java)) },

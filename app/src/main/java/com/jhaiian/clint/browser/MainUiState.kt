@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser
 
+import com.jhaiian.clint.browser.dialogs.SavePageRequest
 import com.jhaiian.clint.shortcuts.ShortcutLinkScope
 import com.jhaiian.clint.shortcuts.ShortcutOverrides
 import com.jhaiian.clint.shortcuts.WebAppShortcut
@@ -168,6 +169,7 @@ internal class MainUiState(private val desktopMode: DesktopMode) {
     var cookiesControlExportRequest by mutableStateOf<CookiesControlExportRequest?>(null)
     var cookiesControlImportRequest by mutableStateOf<CookiesControlImportRequest?>(null)
     var createShortcutRequest by mutableStateOf<CreateShortcutRequest?>(null)
+    var savePageRequest by mutableStateOf<SavePageRequest?>(null)
     var favoriteRequest by mutableStateOf<HomeEditRequest?>(null)
     var openInAppRequest by mutableStateOf<OpenInAppRequest?>(null)
     var userScriptReviewSource by mutableStateOf<UserScriptReviewSource?>(null)
