@@ -66,6 +66,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.delegates.DownloadFolderPickerHost
+import com.jhaiian.clint.browser.webview.contentIntent
 import com.jhaiian.clint.browser.delegates.applyUserAgentMetadata
 import com.jhaiian.clint.browser.delegates.desktopClientHints
 import com.jhaiian.clint.browser.delegates.downloadFolderPickerIntent
@@ -305,15 +306,8 @@ class CustomTabActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     private fun launchFileChooser(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
         filePathCallback?.onReceiveValue(null)
         filePathCallback = callback
-        val mimeTypes = params.acceptTypes.filter { it.contains('/') }
-        val content = Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mimeTypes.singleOrNull() ?: "*/*"
-            if (mimeTypes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
-            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        }
         return try {
-            fileChooserLauncher.launch(Intent.createChooser(content, null))
+            fileChooserLauncher.launch(Intent.createChooser(params.contentIntent(), null))
             true
         } catch (_: ActivityNotFoundException) {
             filePathCallback = null
