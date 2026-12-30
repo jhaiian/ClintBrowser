@@ -534,7 +534,16 @@ class ClintWebViewClient(
             }
         }
 
+        if (request.isForMainFrame) mainHandler.post { askForLocalNetwork(view, request.url) }
         return super.shouldInterceptRequest(view, request)
+    }
+
+    private fun askForLocalNetwork(view: WebView, uri: Uri) {
+        if (!isActive()) return
+        LocalNetworkAccess.askForPage(view.context, uri) {
+            val headers = getDesktopHeaders()
+            if (headers != null) view.loadUrl(uri.toString(), headers) else view.loadUrl(uri.toString())
+        }
     }
 
     override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
