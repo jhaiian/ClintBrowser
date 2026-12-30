@@ -28,12 +28,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatFileSize
 import com.jhaiian.clint.util.formatRelativeTimestamp
@@ -106,16 +108,17 @@ internal class TileTexts(
 
 @Composable
 private fun rememberTileTexts(item: DownloadItem, thumbnail: DownloadThumbnail?): TileTexts {
-    val kind = downloadFileKind(item.filename)
+    val kind = downloadFileKind(item)
     val details = libraryMetaParts(item, thumbnail, includeSize = false)
     val size = formatFileSize(item.bytesDownloaded)
     val timestamp = libraryTimestamp(item).takeIf { it > 0L }?.let { formatRelativeTimestamp(it) }
     val duration = thumbnail?.durationMs?.takeIf { it > 0L }?.let { formatMediaDuration(it) }
-    val extension = item.filename.substringAfterLast('.', "").uppercase()
+    val extension = extensionOf(item).uppercase()
+    val seeding = if (item.isSeeding) stringResource(R.string.torrent_status_seeding) else null
     return TileTexts(
         title = thumbnail?.appLabel ?: thumbnail?.title?.takeIf { kind == DownloadFileKind.AUDIO } ?: item.filename,
         gridSubtitle = listOfNotNull(size, duration).joinToString("  •  "),
-        listSubtitle = (details + listOfNotNull(sourceHost(item), timestamp)).joinToString("  •  "),
+        listSubtitle = (details + listOfNotNull(seeding, sourceHost(item), timestamp)).joinToString("  •  "),
         meta = size,
         chips = if (extension.isNotEmpty() && extension.length <= 5) listOf(extension) else emptyList()
     )

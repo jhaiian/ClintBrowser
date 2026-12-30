@@ -23,6 +23,7 @@ import com.jhaiian.clint.browser.dialogs.HttpAuthRequest
 import com.jhaiian.clint.browser.dialogs.HttpsOnlyRequest
 import com.jhaiian.clint.browser.dialogs.SslWarningRequest
 import com.jhaiian.clint.blocker.WebsiteBlocker
+import com.jhaiian.clint.downloads.torrent.TorrentLinks
 import com.jhaiian.clint.mediacapture.MediaCaptureDetector
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.quiver.engine.QuiverGuardWebIntegration
@@ -64,7 +65,8 @@ class ClintWebViewClient(
     private val onHttpsOnlyBlocked: (HttpsOnlyRequest) -> Unit = {},
     private val onQuiverGuardDocumentBlocked: (String) -> Unit = {},
     private val onLeaveLinkScope: (String) -> Boolean = { false },
-    private val bypassWebsiteBlocker: () -> Boolean = { false }
+    private val bypassWebsiteBlocker: () -> Boolean = { false },
+    private val onMagnetLink: (String) -> Unit = {}
 ) : WebViewClient() {
 
     private val allowedSslErrors = mutableSetOf<String>()
@@ -76,6 +78,7 @@ class ClintWebViewClient(
 
     private val cooldownDomains = mutableMapOf<String, Long>()
     private var pendingHeaderLoad: String? = null
+    private var loadStartedByUser = true
     private val allowedHttpHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val upgradedHostOrigins = ConcurrentHashMap<String, String>()
     private val ipv4Regex = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
@@ -190,7 +193,26 @@ class ClintWebViewClient(
         onTabUrlUpdatedCallback(view, url)
     }
 
+    fun onAppLoad() {
+        loadStartedByUser = true
+    }
+
+    fun handleMagnet(view: WebView, uri: Uri, startedByUser: Boolean): Boolean {
+        val link = uri.toString()
+        if (!TorrentLinks.isMagnet(link)) return false
+        if (!TorrentLinks.opensInClint(view.context)) return handleCustomScheme(view, uri)
+        if (startedByUser) onMagnetLink(link)
+        return true
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val startedByUser = if (request.isRedirect) loadStartedByUser else request.hasGesture()
+        val overridden = handleMagnet(view, request.url, startedByUser) || overridesLoad(view, request)
+        if (request.isForMainFrame) loadStartedByUser = startedByUser
+        return overridden
+    }
+
+    private fun overridesLoad(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         val scheme = uri.scheme?.lowercase() ?: return true
 
@@ -339,7 +361,7 @@ class ClintWebViewClient(
         }
     }
 
-    private fun handleCustomScheme(view: WebView, uri: Uri): Boolean {
+    fun handleCustomScheme(view: WebView, uri: Uri): Boolean {
         val context = view.context
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {

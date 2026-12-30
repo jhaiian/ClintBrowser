@@ -7,6 +7,7 @@ import com.jhaiian.clint.blocker.engine.WebsiteBlockerPaths
 import com.jhaiian.clint.bookmarks.BookmarkDatabase
 import com.jhaiian.clint.browser.home.homepageImageDir
 import com.jhaiian.clint.downloads.DownloadDatabase
+import com.jhaiian.clint.downloads.torrent.TorrentStore
 import com.jhaiian.clint.history.SearchHistoryDatabase
 import com.jhaiian.clint.profiles.ProfileDatabase
 import com.jhaiian.clint.quiver.FilterListDatabase
@@ -66,6 +67,7 @@ object BackupTargets {
 
         BackupEntryTarget("downloads_db", BackupCategory.DOWNLOADS, BackupEntryType.DATABASE, "downloads/${DownloadDatabase.DB_NAME}") { it.getDatabasePath(DownloadDatabase.DB_NAME) },
         BackupEntryTarget("downloads_legacy_prefs", BackupCategory.DOWNLOADS, BackupEntryType.PREFS, "downloads/legacy_prefs.xml") { it.prefsFile(LEGACY_DOWNLOAD_PREFS_NAME) },
+        BackupEntryTarget("downloads_torrents", BackupCategory.DOWNLOADS, BackupEntryType.DIRECTORY, "downloads/torrents") { TorrentStore.folder(it) },
 
         BackupEntryTarget("userscripts_db", BackupCategory.USER_SCRIPTS, BackupEntryType.DATABASE, "userscripts/${UserScriptDatabase.DB_NAME}") { it.getDatabasePath(UserScriptDatabase.DB_NAME) },
         BackupEntryTarget("userscripts_gm_values_prefs", BackupCategory.USER_SCRIPTS, BackupEntryType.PREFS, "userscripts/gm_values.xml") { it.prefsFile(USER_SCRIPT_GM_PREFS_NAME) },

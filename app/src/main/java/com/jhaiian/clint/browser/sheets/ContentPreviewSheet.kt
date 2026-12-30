@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.sheets
+import com.jhaiian.clint.browser.delegates.openMagnet
 import com.jhaiian.clint.ui.glass.GlassBarShape
 import com.jhaiian.clint.ui.glass.GlassDialogPanel
 import com.jhaiian.clint.ui.glass.ProvideWindowGlass
@@ -285,7 +286,8 @@ private fun PreviewWebView(
                             }
                         },
                         getDesktopHeaders = { if (request.isDesktop && request.isPage) buildDesktopHeaders(wv) else null },
-                        getTabId = { quiverGuardPreviewTabId }
+                        getTabId = { quiverGuardPreviewTabId },
+                        onMagnetLink = { link -> activity.openMagnet(link) }
                     )
 
                     if (request.isPage) {

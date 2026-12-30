@@ -133,18 +133,22 @@ class ClintWebChromeClient(
             mainHandler.removeCallbacks(release)
             mainHandler.post(release)
         }
+        fun openPopup(url: String) {
+            val isMagnet = (view.webViewClient as? ClintWebViewClient)?.handleMagnet(view, Uri.parse(url), isUserGesture) == true
+            if (!isMagnet) onNewWindowRequest(url)
+        }
         helperWebView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(wv: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
                 if (url != "about:blank") {
-                    onNewWindowRequest(url)
+                    openPopup(url)
                     scheduleRelease()
                 }
                 return true
             }
             override fun onPageStarted(wv: WebView, url: String, favicon: Bitmap?) {
                 if (url != "about:blank") {
-                    onNewWindowRequest(url)
+                    openPopup(url)
                     wv.stopLoading()
                     scheduleRelease()
                 }

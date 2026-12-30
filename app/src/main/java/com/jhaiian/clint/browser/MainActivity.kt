@@ -28,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.jhaiian.clint.downloads.torrent.TorrentLinks
 import com.jhaiian.clint.util.ignoreErrors
 import kotlin.math.abs
 import androidx.compose.runtime.Composable
@@ -952,7 +953,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     private fun getUrlFromIntent(intent: Intent?): String? {
         if (intent == null) return null
         return when (intent.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { TorrentLinks.findMagnet(it)?.link ?: it }
             else -> intent.data?.toString()
         }
     }

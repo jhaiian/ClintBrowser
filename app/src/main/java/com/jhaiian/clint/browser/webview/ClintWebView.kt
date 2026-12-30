@@ -261,15 +261,18 @@ class ClintWebView(context: Context) : WebView(context) {
     }
 
     override fun loadUrl(url: String) {
-        super.loadUrl(upgradeForHttpsOnly(url))
+        super.loadUrl(prepareLoad(url))
     }
 
     override fun loadUrl(url: String, additionalHttpHeaders: Map<String, String>) {
-        super.loadUrl(upgradeForHttpsOnly(url), additionalHttpHeaders)
+        super.loadUrl(prepareLoad(url), additionalHttpHeaders)
     }
 
-    private fun upgradeForHttpsOnly(url: String): String =
-        (webViewClient as? ClintWebViewClient)?.upgradeForHttpsOnly(url) ?: url
+    private fun prepareLoad(url: String): String {
+        val client = webViewClient as? ClintWebViewClient ?: return url
+        client.onAppLoad()
+        return client.upgradeForHttpsOnly(url)
+    }
 
     override fun onProvideAutofillVirtualStructure(structure: ViewStructure?, flags: Int) {
         if (!autofillAllowed) return

@@ -16,6 +16,7 @@ import com.jhaiian.clint.browser.webview.ClintAutofill
 import com.jhaiian.clint.browser.webview.ClintWebChromeClient
 import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import com.jhaiian.clint.browser.home.isClintHomeUrl
+import com.jhaiian.clint.downloads.torrent.TorrentLinks
 import com.jhaiian.clint.quiver.engine.BlockedRequestCounter
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -268,6 +269,11 @@ internal fun MainActivity.switchProfile(profileId: String) {
 }
 
 internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, openedExternally: Boolean = false, afterTabId: String? = openerTabId) {
+    if (TorrentLinks.isMagnet(url)) {
+        if (tabManager.activeTab == null) openNewTab(isIncognito)
+        opensAsMagnet(url)
+        return
+    }
     withIncognitoAccess(isIncognito) {
         captureActiveTabThumbnail()
         val opener = tabManager.find(openerTabId)
@@ -405,7 +411,8 @@ private fun MainActivity.bindTab(tab: BrowserTab) {
         onSslWarning = { request -> onSslWarningRequest(request) },
         onHttpsOnlyBlocked = { request -> onHttpsOnlyBlockedRequest(request) },
         onLeaveLinkScope = { url -> isActive() && openOutsideLinkScope(url, tab.profileId) },
-        bypassWebsiteBlocker = { isActive() && shortcutBypassesWebsiteBlocker() }
+        bypassWebsiteBlocker = { isActive() && shortcutBypassesWebsiteBlocker() },
+        onMagnetLink = { link -> openMagnet(link) }
     )
     tab.webView.webChromeClient = ClintWebChromeClient(
         isActive = isActive,

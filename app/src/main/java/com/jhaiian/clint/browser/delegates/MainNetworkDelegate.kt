@@ -11,6 +11,7 @@ import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.media.BackgroundPlayback
 import com.jhaiian.clint.browser.network.NetworkSwitchMonitor
 import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.downloads.DownloadStatus
 import com.jhaiian.clint.ui.showClintSnackbar
 import android.os.Process
 import android.webkit.CookieManager
@@ -68,7 +69,7 @@ internal fun MainActivity.onNetworkChanged(change: NetworkSwitchMonitor.Change) 
 private fun MainActivity.engineRestartBlocked(): Boolean =
     BrowserHosts.hasWebApps() ||
         tabManager.tabs.any { it.isIncognito } ||
-        ClintDownloadManager.activeCount() > 0 ||
+        ClintDownloadManager.downloadsFlow.value.any { it.status in DownloadStatus.ACTIVELY_WORKING } ||
         BackgroundPlayback.session.value != null ||
         isVideoFullscreen()
 
