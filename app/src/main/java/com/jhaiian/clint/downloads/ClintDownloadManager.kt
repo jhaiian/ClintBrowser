@@ -131,13 +131,10 @@ object ClintDownloadManager {
             retryEnabled = current.retryEnabled,
             unmeteredOnly = current.unmeteredOnly,
             speedLimitBytesPerSec = current.speedLimitBytesPerSec,
-            torrent = withLiveOrder(incoming.torrent, current.torrent),
+            torrent = incoming.torrent?.withChoicesOf(current.torrent),
             queueOrder = current.queueOrder,
             generation = 0L
         )
-
-    private fun withLiveOrder(torrent: TorrentSource?, current: TorrentSource?): TorrentSource? =
-        if (torrent == null || current == null) torrent else torrent.copy(order = current.order)
 
     private fun currentItemLocked(id: Int): DownloadItem? =
         pendingProgress[id] ?: _downloads.value.firstOrNull { it.id == id }
@@ -865,7 +862,7 @@ object ClintDownloadManager {
             retryEnabled = current.retryEnabled,
             unmeteredOnly = current.unmeteredOnly,
             speedLimitBytesPerSec = current.speedLimitBytesPerSec,
-            torrent = withLiveOrder(item.torrent, current.torrent)
+            torrent = item.torrent?.withChoicesOf(current.torrent)
         )
     }
 
@@ -889,6 +886,11 @@ object ClintDownloadManager {
         persistCurrent(id)
         activeSpeedLimiters[id]?.updateLimit(speedLimitBytesPerSec)
         if (previous.unmeteredOnly != unmeteredOnly) DownloadLifecycle.onUnmeteredOnlyChanged(context, id)
+    }
+
+    internal fun updateTorrentFiles(id: Int, transform: (DownloadItem) -> DownloadItem) {
+        updateItem(id, transform)
+        persistCurrent(id)
     }
 
     fun enqueueBlob(context: Context, blob: File, filename: String, mimeType: String, startPaused: Boolean = false) {
