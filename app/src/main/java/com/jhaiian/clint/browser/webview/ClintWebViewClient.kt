@@ -18,6 +18,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.dialogs.HttpAuthRequest
 import com.jhaiian.clint.browser.dialogs.HttpsOnlyRequest
@@ -45,6 +46,7 @@ import com.jhaiian.clint.profiles.WebProfiles
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import com.jhaiian.clint.devtools.DevToolsPrefs
+import com.jhaiian.clint.downloads.torrent.TorrentEngine
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
@@ -383,6 +385,9 @@ class ClintWebViewClient(
             context.startActivity(intent)
             true
         } catch (_: Exception) {
+            if (!TorrentEngine.isSupported && TorrentLinks.isMagnet(uri.toString())) {
+                Toast.makeText(context, R.string.torrent_error_android_version, Toast.LENGTH_LONG).show()
+            }
             true
         }
     }

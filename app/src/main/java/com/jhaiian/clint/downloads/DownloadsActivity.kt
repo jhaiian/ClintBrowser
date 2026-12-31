@@ -57,6 +57,7 @@ import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.util.copyToClipboard
 import com.jhaiian.clint.browser.refreshlink.RefreshLinkTarget
+import com.jhaiian.clint.downloads.torrent.TorrentEngine
 
 private val CLIPBOARD_LINK_REGEX = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
 
@@ -118,6 +119,10 @@ open class DownloadsActivity :ClintActivity(), OverlayHostActivity, SnackbarHost
     }
 
     internal fun openTorrent(origin: TorrentOrigin, replaces: DownloadItem? = null, onSaveFile: (() -> Unit)? = null) {
+        if (!TorrentEngine.isSupported) {
+            Toast.makeText(this, R.string.torrent_error_android_version, Toast.LENGTH_LONG).show()
+            return
+        }
         uiState.closeManualDownload()
         showTorrentDialog(
             origin = origin,
