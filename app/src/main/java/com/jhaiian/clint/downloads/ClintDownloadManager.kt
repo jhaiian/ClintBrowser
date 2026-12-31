@@ -17,6 +17,7 @@ import com.jhaiian.clint.downloads.torrent.TorrentDownloadJob
 import com.jhaiian.clint.downloads.torrent.TorrentIntents
 import com.jhaiian.clint.downloads.torrent.TorrentMetadata
 import com.jhaiian.clint.downloads.torrent.TorrentNetwork
+import com.jhaiian.clint.downloads.torrent.TorrentPieceOrder
 import com.jhaiian.clint.downloads.torrent.TorrentSeeding
 import com.jhaiian.clint.downloads.torrent.TorrentSource
 import com.jhaiian.clint.downloads.torrent.TorrentStorage
@@ -130,9 +131,13 @@ object ClintDownloadManager {
             retryEnabled = current.retryEnabled,
             unmeteredOnly = current.unmeteredOnly,
             speedLimitBytesPerSec = current.speedLimitBytesPerSec,
+            torrent = withLiveOrder(incoming.torrent, current.torrent),
             queueOrder = current.queueOrder,
             generation = 0L
         )
+
+    private fun withLiveOrder(torrent: TorrentSource?, current: TorrentSource?): TorrentSource? =
+        if (torrent == null || current == null) torrent else torrent.copy(order = current.order)
 
     private fun currentItemLocked(id: Int): DownloadItem? =
         pendingProgress[id] ?: _downloads.value.firstOrNull { it.id == id }
@@ -859,7 +864,8 @@ object ClintDownloadManager {
             streamAudioUrl = current.streamAudioUrl,
             retryEnabled = current.retryEnabled,
             unmeteredOnly = current.unmeteredOnly,
-            speedLimitBytesPerSec = current.speedLimitBytesPerSec
+            speedLimitBytesPerSec = current.speedLimitBytesPerSec,
+            torrent = withLiveOrder(item.torrent, current.torrent)
         )
     }
 
@@ -868,14 +874,16 @@ object ClintDownloadManager {
         id: Int,
         retryEnabled: Boolean,
         unmeteredOnly: Boolean,
-        speedLimitBytesPerSec: Long
+        speedLimitBytesPerSec: Long,
+        torrentOrder: TorrentPieceOrder?
     ) {
         val previous = downloadsFlow.value.find { it.id == id } ?: return
         updateItem(id) {
             it.copy(
                 retryEnabled = retryEnabled,
                 unmeteredOnly = unmeteredOnly,
-                speedLimitBytesPerSec = speedLimitBytesPerSec
+                speedLimitBytesPerSec = speedLimitBytesPerSec,
+                torrent = if (torrentOrder != null) it.torrent?.copy(order = torrentOrder) else it.torrent
             )
         }
         persistCurrent(id)
