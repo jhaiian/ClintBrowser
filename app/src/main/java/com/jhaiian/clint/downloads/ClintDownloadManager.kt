@@ -875,7 +875,8 @@ object ClintDownloadManager {
         retryEnabled: Boolean,
         unmeteredOnly: Boolean,
         speedLimitBytesPerSec: Long,
-        torrentOrder: TorrentPieceOrder?
+        torrentOrder: TorrentPieceOrder?,
+        uploadLimitBytesPerSec: Long
     ) {
         val previous = downloadsFlow.value.find { it.id == id } ?: return
         updateItem(id) {
@@ -883,7 +884,9 @@ object ClintDownloadManager {
                 retryEnabled = retryEnabled,
                 unmeteredOnly = unmeteredOnly,
                 speedLimitBytesPerSec = speedLimitBytesPerSec,
-                torrent = if (torrentOrder != null) it.torrent?.copy(order = torrentOrder) else it.torrent
+                torrent = it.torrent?.let { source ->
+                    source.copy(order = torrentOrder ?: source.order, uploadLimitBytesPerSec = uploadLimitBytesPerSec)
+                }
             )
         }
         persistCurrent(id)
