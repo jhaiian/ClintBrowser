@@ -3,6 +3,7 @@ package com.jhaiian.clint.profiles
 import android.content.Context
 import com.jhaiian.clint.bookmarks.BookmarkManager
 import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.downloads.torrent.feeds.TorrentFeeds
 import com.jhaiian.clint.history.SearchHistoryManager
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
 import com.jhaiian.clint.shortcuts.ShortcutStore
@@ -22,6 +23,7 @@ object ProfileWiper {
             BookmarkManager.removeProfile(app, profileId)
             SearchHistoryManager.removeProfile(app, profileId)
             SitePermissionManager.removeProfile(app, profileId)
+            TorrentFeeds.removeProfile(app, profileId)
             if (keepDownloads) ClintDownloadManager.reassignProfile(app, profileId)
             else ClintDownloadManager.removeProfileDownloads(app, profileId)
         }
