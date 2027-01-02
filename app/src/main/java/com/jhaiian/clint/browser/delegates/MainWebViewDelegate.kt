@@ -10,6 +10,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import androidx.preference.PreferenceManager
 import android.webkit.CookieManager
+import android.webkit.ServiceWorkerClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ServiceWorkerClientCompat
@@ -52,18 +53,19 @@ import com.jhaiian.clint.browser.searchQueryUrlFor
 import com.jhaiian.clint.browser.video.VideoTakeoverBridge
 import com.jhaiian.clint.browser.webview.PageScriptGuard
 import com.jhaiian.clint.browser.webview.WebAccessibility
+import com.jhaiian.clint.browser.webview.WebShareBridge
 import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String = WebProfiles.DEFAULT_ID): ClintWebView {
+internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String = WebProfiles.DEFAULT_ID, forPopup: Boolean = false): ClintWebView {
     val webFollowsAppTheme = resolveWebThemeFollow(null, isIncognito)
     val webView = ClintWebView(WebAppearance.trackedContentContext(this, prefs, webFollowsAppTheme))
     webView.incognitoTab = isIncognito
     webView.findRequestHandler = { text -> if (tabManager.activeTab?.webView === webView) openFind(text) }
-    if (!isIncognito) WebProfiles.bind(webView, profileId)
+    if (isIncognito) WebProfiles.bindIncognito(this, webView) else WebProfiles.bind(webView, profileId)
     val settings = webView.settings
     settings.javaScriptEnabled = prefs.getBoolean("javascript_enabled", true)
-    settings.domStorageEnabled = !isIncognito
+    settings.domStorageEnabled = !isIncognito || WebProfiles.isIsolated(webView)
     settings.cacheMode = if (isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
     settings.setSupportZoom(true)
     settings.setSupportMultipleWindows(true)
@@ -80,13 +82,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     if (!isIncognito && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
         WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
     }
-    if (isIncognito) {
-        CookieManager.getInstance().setAcceptCookie(false)
-    } else {
-        val cookieManager = WebProfiles.cookieManagerFor(webView)
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, !prefs.getBoolean("block_third_party_cookies", true))
-    }
+    syncCookies(webView)
     ClintAutofill.apply(webView, isIncognito, prefs.getBoolean(ClintAutofill.PREF_AUTOFILL_ENABLED, ClintAutofill.DEFAULT_AUTOFILL_ENABLED))
     webView.addJavascriptInterface(NestedScrollBridge(), "NestedScrollBridge")
     webView.addJavascriptInterface(VideoTakeoverBridge(this, webView), "ClintVideoBridge")
@@ -94,11 +90,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     webView.addJavascriptInterface(BottomNavBridge(), "BottomNavBridge")
     webView.addJavascriptInterface(NotificationBridge(webView), "ClintNotificationBridge")
     webView.addJavascriptInterface(ClipboardBridge(webView), "ClintClipboardBridge")
-    val userScriptBridge = UserScriptBridge(this, webView, isIncognito)
-    webView.addJavascriptInterface(userScriptBridge, "ClintUserScriptBridge")
-    if (UserScriptEngine.isSupported()) {
-        WebViewCompat.addWebMessageListener(webView, UserScriptBridge.PORT_NAME, setOf("*"), userScriptBridge)
-    }
+    webView.addJavascriptInterface(WebShareBridge(this, webView), WebShareBridge.NAME)
     webView.addJavascriptInterface(BlobDownloadBridge(), "BlobDownloadBridge")
     webView.addJavascriptInterface(DevToolsBridge(applicationContext, webView.devTools, webView.devToolsRequests), "ClintDevTools")
     webView.addJavascriptInterface(SelectPickerBridge(webView), "SelectPickerBridge")
@@ -116,10 +108,6 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         onBackgroundPlaybackWebViewDestroyed(webView)
     }
     webView.keepVisibleInBackground = { keepsMediaAlive(webView) }
-
-    QuiverGuardWebIntegration.attach(this, webView) {
-        runCatching { tabManager.tabs.find { it.webView === webView }?.id }.getOrNull()
-    }
     webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
         if (tabManager.activeTab?.webView !== webView) return@setDownloadListener
         if (url.startsWith("blob:")) {
@@ -144,6 +132,20 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
     }
     WebAppearance.applyDarkMode(webView.settings, prefs, webFollowsAppTheme)
     setupLinkLongPress(webView)
+    filterServiceWorkers(webView)
+    if (!forPopup) installPageScripts(webView)
+    return webView
+}
+
+internal fun MainActivity.installPageScripts(webView: ClintWebView) {
+    val userScriptBridge = UserScriptBridge(this, webView, webView.incognitoTab)
+    webView.addJavascriptInterface(userScriptBridge, "ClintUserScriptBridge")
+    if (UserScriptEngine.isSupported()) {
+        WebViewCompat.addWebMessageListener(webView, UserScriptBridge.PORT_NAME, setOf("*"), userScriptBridge)
+    }
+    QuiverGuardWebIntegration.attach(this, webView) {
+        runCatching { tabManager.tabs.find { it.webView === webView }?.id }.getOrNull()
+    }
     WebAccessibility.apply(this, webView)
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
         PageScriptGuard.add(webView, loadJsAsset("link_touch_tracker.js"), setOf("*"))
@@ -151,6 +153,7 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         PageScriptGuard.add(webView, loadJsAsset("blob_url_keeper.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("web_notification_bridge.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("web_clipboard_bridge.js"), setOf("*"))
+        PageScriptGuard.add(webView, loadJsAsset(WebShareBridge.ASSET), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("select_picker.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("date_time_picker.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset("color_picker.js"), setOf("*"))
@@ -158,7 +161,16 @@ internal fun MainActivity.createWebView(isIncognito: Boolean, profileId: String 
         PageScriptGuard.add(webView, loadJsAsset("video_dimensions.js"), setOf("*"))
         PageScriptGuard.add(webView, loadJsAsset(MediaScanBridge.ASSET), setOf("*"))
     }
-    return webView
+}
+
+internal fun MainActivity.syncCookies(webView: ClintWebView) {
+    if (webView.incognitoTab && !WebProfiles.isIsolated(webView)) {
+        CookieManager.getInstance().setAcceptCookie(false)
+        return
+    }
+    val cookieManager = WebProfiles.cookieManagerFor(webView)
+    cookieManager.setAcceptCookie(true)
+    cookieManager.setAcceptThirdPartyCookies(webView, !prefs.getBoolean("block_third_party_cookies", true))
 }
 
 internal fun blobDownloadScript(url: String, filename: String, mimeType: String): String {
@@ -187,17 +199,23 @@ internal fun MainActivity.installServiceWorkerMediaCapture() {
         !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
     ) return
     ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-            val tabId = runCatching { tabManager.activeTab?.id }.getOrNull()
-            val pageUrl = tabId?.let { MediaCaptureStore.pageUrlFor(it) }
-            if (prefs[MediaCapturePrefs.ENABLED] && tabId != null) {
-                MediaCaptureDetector.onRequestObserved(tabId, pageUrl, request)
-            }
-            return QuiverGuardWebIntegration.shouldInterceptServiceWorkerRequest(
-                applicationContext, request, pageUrl, tabId
-            )
-        }
+        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = onServiceWorkerRequest(request)
     })
+}
+
+private fun MainActivity.filterServiceWorkers(webView: ClintWebView) {
+    WebProfiles.serviceWorkersOf(webView)?.setServiceWorkerClient(object : ServiceWorkerClient() {
+        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = onServiceWorkerRequest(request)
+    })
+}
+
+private fun MainActivity.onServiceWorkerRequest(request: WebResourceRequest): WebResourceResponse? {
+    val tabId = runCatching { tabManager.activeTab?.id }.getOrNull()
+    val pageUrl = tabId?.let { MediaCaptureStore.pageUrlFor(it) }
+    if (prefs[MediaCapturePrefs.ENABLED] && tabId != null) {
+        MediaCaptureDetector.onRequestObserved(tabId, pageUrl, request)
+    }
+    return QuiverGuardWebIntegration.shouldInterceptServiceWorkerRequest(applicationContext, request, pageUrl, tabId)
 }
 
 internal fun MainActivity.buildDesktopHeaders(): Map<String, String>? =
@@ -370,7 +388,7 @@ internal fun MainActivity.applyJavaScript() {
 internal fun MainActivity.applyCookiePolicy() {
     val blockThirdParty = prefs.getBoolean("block_third_party_cookies", true)
     tabManager.tabs.forEach { tab ->
-        if (!tab.isIncognito) WebProfiles.cookieManagerFor(tab.webView).setAcceptThirdPartyCookies(tab.webView, !blockThirdParty)
+        if (!tab.isIncognito || WebProfiles.isIsolated(tab.webView)) WebProfiles.cookieManagerFor(tab.webView).setAcceptThirdPartyCookies(tab.webView, !blockThirdParty)
     }
     tabManager.activeTab?.webView?.reload()
 }

@@ -24,6 +24,7 @@ import com.jhaiian.clint.devtools.DevToolsSession
 import com.jhaiian.clint.devtools.WebViewRequestLog
 import com.jhaiian.clint.privacy.IncognitoKeyboard
 import com.jhaiian.clint.translation.PageTranslator
+import org.json.JSONObject
 import org.json.JSONTokener
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -272,6 +273,17 @@ class ClintWebView(context: Context) : WebView(context) {
         val client = webViewClient as? ClintWebViewClient ?: return url
         client.onAppLoad()
         return client.upgradeForHttpsOnly(url)
+    }
+
+    fun loadInPopup(url: String) {
+        if (!settings.javaScriptEnabled || !url.startsWith("http", ignoreCase = true)) {
+            loadUrl(url)
+            return
+        }
+        val target = JSONObject.quote(prepareLoad(url))
+        evaluateJavascript("(function(){if(!window.opener)return false;location.replace($target);return true})()") { opened ->
+            if (opened != "true") loadUrl(url)
+        }
     }
 
     override fun onProvideAutofillVirtualStructure(structure: ViewStructure?, flags: Int) {

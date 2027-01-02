@@ -48,6 +48,7 @@ import java.util.concurrent.ConcurrentHashMap
 import com.jhaiian.clint.devtools.DevToolsPrefs
 import com.jhaiian.clint.downloads.torrent.TorrentEngine
 import com.jhaiian.clint.util.get
+import com.jhaiian.clint.util.ignoreErrors
 import com.jhaiian.clint.mediacapture.MediaCapturePrefs
 
 class ClintWebViewClient(
@@ -93,6 +94,7 @@ class ClintWebViewClient(
 
     companion object {
         private const val COOLDOWN_MS = 4000L
+        private val internalSchemes = setOf("about", "blob", "data", "javascript", "file", "content", "filesystem")
         private const val BROWSER_PACKAGES_TTL_MS = 60_000L
         @Volatile private var browserPackagesCache: Set<String>? = null
         @Volatile private var browserPackagesCachedAt = 0L
@@ -106,10 +108,10 @@ class ClintWebViewClient(
         return state
     }
 
-    private fun quiverGuardCookieManager(): CookieManager? =
-        if (isIncognito()) null else WebProfiles.cookieManager(
-            WebProfiles.profileOfTab(getTabId())
-        )
+    private fun quiverGuardCookieManager(): CookieManager? {
+        val storage = WebProfiles.storageOfTab(getTabId())
+        return if (isIncognito() && storage == WebProfiles.DEFAULT_ID) null else WebProfiles.cookieManager(storage)
+    }
 
     private fun quiverGuardRewrite(view: WebView, url: String): String? {
         if (!prefs.getBoolean(QuiverGuardWebIntegration.PREF_ENABLED, false)) return null
@@ -305,7 +307,7 @@ class ClintWebViewClient(
         sourceHost: String,
         pageHost: String?
     ) {
-        val open: () -> Unit = { try { activity.startActivity(intent) } catch (_: ActivityNotFoundException) {} }
+        val open: () -> Unit = { ignoreErrors { activity.startActivity(intent) } }
         when (resolveOpenInAppMode(activity, pageHost)) {
             SitePermissionDatabase.STATE_OPEN -> activity.runOnUiThread { open() }
             SitePermissionDatabase.STATE_STAY -> Unit
@@ -340,9 +342,22 @@ class ClintWebViewClient(
         }
     }
 
+    fun openPopupInApp(view: WebView, uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return when {
+            scheme == "http" || scheme == "https" -> tryOpenInApp(view, uri)
+            scheme == "intent" -> handleIntentScheme(view, uri.toString())
+            scheme in internalSchemes || TorrentLinks.isMagnet(uri.toString()) -> false
+            else -> handleCustomScheme(view, uri)
+        }
+    }
+
     private fun handleIntentScheme(view: WebView, uriString: String): Boolean {
         return try {
             val intent = Intent.parseUri(uriString, Intent.URI_INTENT_SCHEME).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                component = null
+                selector = null
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             val pm = view.context.packageManager

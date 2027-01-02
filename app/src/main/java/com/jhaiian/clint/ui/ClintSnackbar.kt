@@ -147,19 +147,28 @@ fun <T> T.showClintDestinationSnackbar(
     message: String,
     destination: String,
     actionLabel: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    onDismissed: () -> Unit = {}
 ) where T : SnackbarHostActivity, T : LifecycleOwner {
     lifecycleScope.launch {
-        snackbarHostState.currentSnackbarData?.dismiss()
-        val timeout = launch {
-            delay(DESTINATION_SNACKBAR_TIMEOUT_MS)
+        var acted = false
+        try {
             snackbarHostState.currentSnackbarData?.dismiss()
+            val timeout = launch {
+                delay(DESTINATION_SNACKBAR_TIMEOUT_MS)
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+            val result = snackbarHostState.showSnackbar(
+                ClintDestinationSnackbarVisuals(message, destination, actionLabel)
+            )
+            timeout.cancel()
+            if (result == SnackbarResult.ActionPerformed) {
+                acted = true
+                onAction()
+            }
+        } finally {
+            if (!acted) onDismissed()
         }
-        val result = snackbarHostState.showSnackbar(
-            ClintDestinationSnackbarVisuals(message, destination, actionLabel)
-        )
-        timeout.cancel()
-        if (result == SnackbarResult.ActionPerformed) onAction()
     }
 }
 

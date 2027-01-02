@@ -26,7 +26,9 @@ class ClintWebChromeClient(
     private val onFullscreenShow: (View, CustomViewCallback) -> Unit = { _, _ -> },
     private val onFullscreenHide: () -> Unit = {},
     private val onFileChooser: (ValueCallback<Array<Uri>>, FileChooserParams) -> Boolean = { _, _ -> false },
-    private val onNewWindowRequest: (String) -> Unit = {},
+    private val createPopupWebView: (() -> ClintWebView)? = null,
+    private val onPopupWindowRequest: (ClintPopupWindow) -> Unit = {},
+    private val onCloseWindowRequest: () -> Unit = {},
     private val isFullscreenActive: () -> Boolean = { false },
     private val onWebPermissionRequest: (PermissionRequest) -> Unit = { it.deny() },
     private val onGeolocationRequest: (String, GeolocationPermissions.Callback) -> Unit = { _, cb -> cb.invoke("", false, false) },
@@ -105,6 +107,7 @@ class ClintWebChromeClient(
         return true
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPopup: Message? = null
 
     override fun onCreateWindow(
@@ -113,57 +116,21 @@ class ClintWebChromeClient(
         isUserGesture: Boolean,
         resultMsg: Message?
     ): Boolean {
+        val createWebView = createPopupWebView ?: return false
         val hijackedFullscreenExit = SystemClock.elapsedRealtime() - fullscreenExitedAtMs < FULLSCREEN_EXIT_POPUP_GUARD_MS
         if (resultMsg == null || isFullscreenActive() || hijackedFullscreenExit) return false
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         deliverPendingPopup()
-        val helperWebView = WebView(view.context)
-        helperWebView.settings.javaScriptEnabled = false
-        val mainHandler = Handler(Looper.getMainLooper())
-        var released = false
-        // The helper only exists to capture the popup URL. If it is never destroyed it keeps the
-        // opener's profile marked as "in use", which blocks deleting that profile later.
-        val release = Runnable {
-            if (released) return@Runnable
-            released = true
-            helperWebView.stopLoading()
-            helperWebView.webViewClient = WebViewClient()
-            helperWebView.destroy()
-        }
-        fun scheduleRelease() {
-            mainHandler.removeCallbacks(release)
-            mainHandler.post(release)
-        }
-        fun openPopup(url: String) {
-            val isMagnet = (view.webViewClient as? ClintWebViewClient)?.handleMagnet(view, Uri.parse(url), isUserGesture) == true
-            if (!isMagnet) onNewWindowRequest(url)
-        }
-        helperWebView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(wv: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url.toString()
-                if (url != "about:blank") {
-                    openPopup(url)
-                    scheduleRelease()
-                }
-                return true
-            }
-            override fun onPageStarted(wv: WebView, url: String, favicon: Bitmap?) {
-                if (url != "about:blank") {
-                    openPopup(url)
-                    wv.stopLoading()
-                    scheduleRelease()
-                }
-            }
-        }
-        val transport = resultMsg.obj as? WebView.WebViewTransport
-        if (transport == null) {
-            release.run()
-            return false
-        }
-        mainHandler.postDelayed(release, HELPER_RELEASE_TIMEOUT_MS)
-        transport.webView = helperWebView
+        val popup = createWebView()
+        popup.webViewClient = PopupAddressReader(view, popup, isUserGesture)
+        transport.webView = popup
         pendingPopup = resultMsg
         mainHandler.post { deliverPendingPopup() }
         return true
+    }
+
+    override fun onCloseWindow(window: WebView) {
+        onCloseWindowRequest()
     }
 
     private fun deliverPendingPopup() {
@@ -172,8 +139,43 @@ class ClintWebChromeClient(
         result.target.dispatchMessage(result)
     }
 
+    private inner class PopupAddressReader(
+        private val opener: WebView,
+        private val popup: ClintWebView,
+        private val isUserGesture: Boolean
+    ) : WebViewClient() {
+
+        private val giveUp = Runnable { popup.destroy() }
+        private var isRead = false
+
+        init {
+            mainHandler.postDelayed(giveUp, POPUP_ADDRESS_TIMEOUT_MS)
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            read(request.url.toString())
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (url == BLANK_PAGE) return
+            view.stopLoading()
+            read(url)
+        }
+
+        private fun read(url: String) {
+            if (isRead || url == BLANK_PAGE) return
+            isRead = true
+            mainHandler.removeCallbacks(giveUp)
+            val window = ClintPopupWindow(url, popup)
+            val isMagnet = (opener.webViewClient as? ClintWebViewClient)?.handleMagnet(opener, Uri.parse(url), isUserGesture) == true
+            mainHandler.post { if (isMagnet) window.decline() else onPopupWindowRequest(window) }
+        }
+    }
+
     companion object {
         private const val FULLSCREEN_EXIT_POPUP_GUARD_MS = 700L
-        private const val HELPER_RELEASE_TIMEOUT_MS = 30_000L
+        private const val POPUP_ADDRESS_TIMEOUT_MS = 30_000L
+        private const val BLANK_PAGE = "about:blank"
     }
 }
