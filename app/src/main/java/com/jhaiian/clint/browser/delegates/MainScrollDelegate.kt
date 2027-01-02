@@ -159,7 +159,7 @@ internal fun MainActivity.attachScrollListener(webView: ClintWebView) {
     var lastTouchY = Float.NaN
 
     fun activePlan(): BarHidePlan? =
-        barHidePlan()?.takeIf { !uiState.isFullscreen && webView === tabManager.activeTab?.webView }
+        barHidePlan()?.takeIf { !uiState.isFullscreen && !uiState.isHomePage && webView === tabManager.activeTab?.webView }
 
     fun dragWithFinger(plan: BarHidePlan, dy: Float): Float {
         val range = hideRangePx(plan)
