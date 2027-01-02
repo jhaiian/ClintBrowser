@@ -10,8 +10,10 @@ import android.os.Looper
 import android.os.Process
 import androidx.work.WorkManager
 import com.jhaiian.clint.browser.media.BackgroundPlaybackService
+import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.downloads.DownloadForegroundService
 import com.jhaiian.clint.downloads.DownloadLifecycle
+import com.jhaiian.clint.downloads.DownloadStatus
 import com.jhaiian.clint.downloads.torrent.TorrentCreator
 import com.jhaiian.clint.downloads.torrent.TorrentSeedingService
 import com.jhaiian.clint.privacy.PrivacyGuard
@@ -23,10 +25,16 @@ object ClintExit {
     fun run(context: Context) {
         val app = context.applicationContext
         PrivacyGuard.markExitClearPending(app)
+        PrivacyGuard.lockOnNextLaunch()
         TorrentCreator.reset()
+        val keepsDownloading = ClintDownloadManager.downloadsFlow.value.any { it.status in DownloadStatus.RUNNING_OR_QUEUED }
+        app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
+        if (keepsDownloading) {
+            app.stopService(Intent(app, BackgroundPlaybackService::class.java))
+            return
+        }
         DownloadLifecycle.suspendAll(app)
         WorkManager.getInstance(app).cancelAllWork()
-        app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
         Handler(Looper.getMainLooper()).postDelayed({ terminate(app) }, KILL_DELAY_MS)
     }
 
