@@ -90,6 +90,7 @@ import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.browser.webview.WebAccessibility
 import com.jhaiian.clint.browser.webview.WebAppearance
+import com.jhaiian.clint.browser.webview.WebShareBridge
 import com.jhaiian.clint.util.copyToClipboard
 import com.jhaiian.clint.util.ignoreErrors
 
@@ -152,8 +153,10 @@ class CustomTabActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         desktopMode.settleFor(startUrl, false)
         applyDesktopMode(view)
         bindDownloads(view)
+        view.addJavascriptInterface(WebShareBridge(this, view), WebShareBridge.NAME)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             PageScriptGuard.add(view, loadJsAsset("blob_url_keeper.js"), setOf("*"))
+            PageScriptGuard.add(view, loadJsAsset(WebShareBridge.ASSET), setOf("*"))
         }
         WebAccessibility.apply(this, view)
         CookieManager.getInstance().apply {
