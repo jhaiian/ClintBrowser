@@ -127,6 +127,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         const val ACTION_NEW_INCOGNITO_TAB = "com.jhaiian.clint.action.NEW_INCOGNITO_TAB"
         const val ACTION_SEARCH = "com.jhaiian.clint.action.SEARCH"
         const val ACTION_VOICE_SEARCH = "com.jhaiian.clint.action.VOICE_SEARCH"
+        private const val WIDGET_ACTION_SCHEME = "glance-action"
         const val EXTRA_ENGINE_RESTART = "extra_engine_restart"
         const val EXTRA_ENGINE_RESTART_REQUEST = "extra_engine_restart_request"
     }
@@ -268,6 +269,8 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
 
     private val closeIncognitoTabsHandler: () -> Unit = { closeAllIncognitoTabs() }
 
+    private val keyboardRestorer by lazy { KeyboardRestorer(window) }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             "javascript_enabled" -> applyJavaScript()
@@ -384,6 +387,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         if (savedInstanceState == null && !isEngineRestart && PrivacyPrefs.closesTabsOnExit(prefs)) discardSavedTabs()
         IncognitoNotification.closeTabsHandler = closeIncognitoTabsHandler
         if (savedInstanceState == null && !isEngineRestart) ProfileWiper.purgeTemporary(this, synchronous = true)
+        else WebProfiles.finishDeletions(this)
         val refreshLinkTarget = RefreshLinkTarget.from(intent)
         val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID)
         val searchAction = searchActionFrom(intent)
@@ -547,7 +551,13 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        keyboardRestorer.onFocusChanged(hasFocus)
         if (hasFocus) applySystemUiVisibility()
+    }
+
+    override fun onPause() {
+        keyboardRestorer.onLeaving()
+        super.onPause()
     }
 
     override fun onUserLeaveHint() {
@@ -562,6 +572,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
 
     override fun onStop() {
         super.onStop()
+        keyboardRestorer.onStop()
         if (isInPictureInPictureMode || uiState.video.inPip) scheduleVideoPipDismissCheck()
         recordBrowsingMode()
         refreshBackgroundPlaybackVisibility()
@@ -595,6 +606,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         if (IncognitoNotification.closeTabsHandler === closeIncognitoTabsHandler) {
             IncognitoNotification.closeTabsHandler = null
         }
+        uiState.popupAlertRequest?.let { it.onDeny(false) }
         tabManager.destroyAll()
         if (!isWebApp) IncognitoNotification.sync(this, false)
         suggestionFetcher?.cancel()
@@ -954,7 +966,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         if (intent == null) return null
         return when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { TorrentLinks.findMagnet(it)?.link ?: it }
-            else -> intent.data?.toString()
+            else -> intent.data?.takeUnless { it.scheme == WIDGET_ACTION_SCHEME }?.toString()
         }
     }
 }
