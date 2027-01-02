@@ -3,11 +3,14 @@ package com.jhaiian.clint.profiles
 import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.ServiceWorkerController
 import android.webkit.WebView
+import androidx.preference.PreferenceManager
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.util.ignoreErrors
 import java.util.concurrent.ConcurrentHashMap
 
@@ -18,9 +21,13 @@ object WebProfiles {
 
     const val DEFAULT_ID = "default"
     const val PROFILE_HEADER = "X-Clint-Profile"
+    private const val PREF_UNFINISHED_DELETIONS = "unfinished_profile_deletions"
+    private const val INCOGNITO_PREFIX = "incognito_"
 
     private val tabProfiles = ConcurrentHashMap<String, String>()
+    private val incognitoTabs = ConcurrentHashMap<String, String>()
     private val cookieManagers = ConcurrentHashMap<String, CookieManager>()
+    private var incognitoProfile: String? = null
 
     fun isSupported(): Boolean =
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
@@ -40,6 +47,25 @@ object WebProfiles {
         }
     }
 
+    fun bindIncognito(context: Context, webView: WebView): Boolean {
+        if (!isSupported()) return false
+        val profileId = incognitoProfile ?: (INCOGNITO_PREFIX + System.currentTimeMillis()).also {
+            incognitoProfile = it
+            setUnfinishedDeletions(context, unfinishedDeletions(context) + it)
+        }
+        bind(webView, profileId)
+        return isIsolated(webView)
+    }
+
+    fun isIsolated(webView: WebView): Boolean = profileOf(webView) != DEFAULT_ID
+
+    fun serviceWorkersOf(webView: WebView): ServiceWorkerController? {
+        if (!isIsolated(webView)) return null
+        return runCatching { WebViewCompat.getProfile(webView).serviceWorkerController }.getOrNull()
+    }
+
+    fun tabProfileOf(webView: ClintWebView): String = if (webView.incognitoTab) DEFAULT_ID else profileOf(webView)
+
     fun profileOf(webView: WebView): String {
         if (!isSupported()) return DEFAULT_ID
         return runCatching {
@@ -52,9 +78,19 @@ object WebProfiles {
         if (profileId == DEFAULT_ID) tabProfiles.remove(tabId) else tabProfiles[tabId] = profileId
     }
 
+    fun registerIncognitoTab(tabId: String, webView: WebView) {
+        incognitoTabs[tabId] = profileOf(webView)
+    }
+
     fun unregisterTab(tabId: String) {
         tabProfiles.remove(tabId)
+        val closed = incognitoTabs.remove(tabId) ?: return
+        if (incognitoTabs.containsValue(closed)) return
+        if (incognitoProfile == closed) incognitoProfile = null
+        clearData(closed)
     }
+
+    fun storageOfTab(tabId: String): String = incognitoTabs[tabId] ?: profileOfTab(tabId)
 
     fun profileOfTab(tabId: String): String = tabProfiles[tabId] ?: DEFAULT_ID
 
@@ -89,14 +125,38 @@ object WebProfiles {
         }
     }
 
-    fun deleteProfileData(profileId: String): ProfileDeleteResult {
+    fun deleteProfileData(context: Context, profileId: String): ProfileDeleteResult {
         if (!isSupported()) return ProfileDeleteResult.DELETED
-        return try {
-            ProfileStore.getInstance().deleteProfile(profileId)
-            cookieManagers.remove(profileId)
-            ProfileDeleteResult.DELETED
-        } catch (_: IllegalStateException) {
-            ProfileDeleteResult.IN_USE
-        }
+        if (tabProfiles.containsValue(profileId)) return ProfileDeleteResult.IN_USE
+        if (!eraseData(profileId)) setUnfinishedDeletions(context, unfinishedDeletions(context) + profileId)
+        return ProfileDeleteResult.DELETED
+    }
+
+    fun eraseData(profileId: String): Boolean {
+        if (!isSupported() || profileId == DEFAULT_ID) return true
+        if (removeProfile(profileId)) return true
+        clearData(profileId)
+        return false
+    }
+
+    fun finishDeletions(context: Context) {
+        val unfinished = unfinishedDeletions(context)
+        if (unfinished.isEmpty() || !isSupported()) return
+        setUnfinishedDeletions(context, unfinished.filterNot(::removeProfile).toSet())
+    }
+
+    private fun removeProfile(profileId: String): Boolean = try {
+        ProfileStore.getInstance().deleteProfile(profileId)
+        cookieManagers.remove(profileId)
+        true
+    } catch (_: IllegalStateException) {
+        false
+    }
+
+    private fun unfinishedDeletions(context: Context): Set<String> =
+        PreferenceManager.getDefaultSharedPreferences(context).getStringSet(PREF_UNFINISHED_DELETIONS, null).orEmpty()
+
+    private fun setUnfinishedDeletions(context: Context, profileIds: Set<String>) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putStringSet(PREF_UNFINISHED_DELETIONS, profileIds).apply()
     }
 }

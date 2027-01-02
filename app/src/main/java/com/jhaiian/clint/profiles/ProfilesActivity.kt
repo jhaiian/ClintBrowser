@@ -53,7 +53,7 @@ class ProfilesActivity : ClintActivity() {
                         Toast.makeText(this@ProfilesActivity, R.string.profiles_data_cleared, Toast.LENGTH_SHORT).show()
                     },
                     onDelete = { profile ->
-                        val result = WebProfiles.deleteProfileData(profile.id)
+                        val result = WebProfiles.deleteProfileData(applicationContext, profile.id)
                         if (result == ProfileDeleteResult.DELETED) {
                             ProfileRepository.remove(this@ProfilesActivity, profile.id)
                             if (activeId.value == profile.id) {

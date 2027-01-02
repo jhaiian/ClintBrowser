@@ -14,8 +14,7 @@ object ProfileWiper {
     fun eraseData(context: Context, profileId: String, keepDownloads: Boolean, synchronous: Boolean = false) {
         if (profileId == WebProfiles.DEFAULT_ID) return
         val app = context.applicationContext
-        WebProfiles.clearData(profileId)
-        WebProfiles.deleteProfileData(profileId)
+        WebProfiles.eraseData(profileId)
         if (synchronous) TabSessionManager.removeProfile(app, profileId)
         val work = {
             if (!synchronous) TabSessionManager.removeProfile(app, profileId)
@@ -31,6 +30,7 @@ object ProfileWiper {
     }
 
     fun purgeTemporary(context: Context, synchronous: Boolean) {
+        WebProfiles.finishDeletions(context)
         ProfileRepository.all(context).filter { it.temporary }.forEach {
             eraseData(context, it.id, keepDownloads = false, synchronous = synchronous)
         }

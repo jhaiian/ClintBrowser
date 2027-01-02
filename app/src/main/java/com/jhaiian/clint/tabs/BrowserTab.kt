@@ -28,5 +28,6 @@ data class BrowserTab(
 
     init {
         WebProfiles.registerTab(id, profileId)
+        if (isIncognito) WebProfiles.registerIncognitoTab(id, webView)
     }
 }
